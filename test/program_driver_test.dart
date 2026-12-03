@@ -159,6 +159,19 @@ void main() {
     expect((out as Ran<ExecResult>).output, isA<Killed>());
   });
 
+  test('says a program ended by a signal it did not send was killed, '
+      'not that it exited', () async {
+    await start();
+    final out = await runProgram(
+      sh,
+      Args(['-c', r'echo before; kill -9 $$']),
+      report: (_) {},
+    );
+    final killed = (out as Ran<ExecResult>).output as Killed;
+    expect(killed.why, 'ended by signal 9');
+    expect(killed.stdout, 'before\n');
+  });
+
   test('refuses what is not a start', () async {
     await start();
     final lines = await raw('{"program":"sh -c \'touch ran\'"}');

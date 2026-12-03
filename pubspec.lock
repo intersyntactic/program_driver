@@ -149,10 +149,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_executor
-      sha256: "4f6456c87f0bf4bddb4f04bf01edc413e13a7e13de44436f82e9798fa91c5e53"
+      sha256: "6058253ef7021892f1e4e9e82dbd294635a78d2467c37652d85a453a94a12ebd"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.4.0"
   is_outcome_vocabulary:
     dependency: "direct main"
     description:

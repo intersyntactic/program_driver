@@ -272,11 +272,23 @@ final class ProgramDriver {
         stdout: result.stdout,
         stderr: result.stderr,
       ),
-      null => Exited(
-        result.exitCode,
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
+      null => switch (result.termination) {
+        executor.Signalled(:final signal) => Killed(
+          'ended by signal $signal',
+          stdout: result.stdout,
+          stderr: result.stderr,
+        ),
+        executor.TerminationUnknown() => Killed(
+          'its command parent was lost, so how it ended is not known',
+          stdout: result.stdout,
+          stderr: result.stderr,
+        ),
+        executor.Exited() || null => Exited(
+          result.exitCode,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        ),
+      },
     }),
     executor.ExecNotStarted(:final why) => NothingRan(why),
   };
