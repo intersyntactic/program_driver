@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+- `PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS=1` lets the programs folder be owned
+  by the driver's own user, so the driver can run as root on a box one
+  person uses alone. `InstalledPrograms.read` takes it as `driverOwned`
+  (`DriverOwnedPrograms`), refused unless given.
+
 ## 0.5.1
 
 - Published on pub.dev. `dart pub global activate is_program_driver`

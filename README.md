@@ -89,3 +89,10 @@ and `program-open@.service` (infra's), which set:
   start with, it exits 78;
 - `PROGRAM_DRIVER_MAX_OUTPUT_BYTES`, optional: the most a program may print
   on each of stdout and stderr, 8 MiB unless set.
+- `PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS`, optional: `1` lets the programs
+  folder, its programs and the folders above them be owned by the driver's
+  own user. It is for a box where one person runs everything as one user,
+  root included: as root the driver owns `/`, so without it the driver
+  never starts. A folder its group or everyone may write is still refused.
+  Unset or `0` refuses it, which is right wherever each suit is a user of
+  its own.
