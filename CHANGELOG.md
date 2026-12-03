@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.3
+
+- Requires is_executor `^0.4.0`: every program starts under its command
+  parent, so if the driver dies, the program and what it started die too.
+  On a platform without a command parent build (anything but Linux and
+  macOS on x64 or arm64), or where the temp folder is mounted noexec,
+  every start ends `NothingRan` with the reason.
+- A program ended by a signal the driver did not send ends
+  `Killed('ended by signal N')`, not `Exited` with a negative code. One
+  whose command parent was lost ends `Killed`, saying how it ended is not
+  known.
+
 ## 0.5.2
 
 - `PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS=1` lets the programs folder be owned
