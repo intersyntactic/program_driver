@@ -69,6 +69,32 @@ void main() {
     );
   });
 
+  test(
+    "with driver-owned programs allowed, runs from the driver's own folder",
+    () async {
+      await File('${programs.path}/teams-message').writeAsString('');
+      final installed = InstalledPrograms.read(
+        programs,
+        driverUser: me,
+        driverOwned: DriverOwnedPrograms.allowed,
+        stat: (_) => (owner: me, mode: executable),
+      );
+      expect(installed.names, {ProgramName.parse('teams-message')!});
+    },
+  );
+
+  test('with driver-owned programs allowed, still refuses a folder anyone may write', () {
+    expect(
+      () => InstalledPrograms.read(
+        programs,
+        driverUser: me,
+        driverOwned: DriverOwnedPrograms.allowed,
+        stat: statWith({dir.path: (owner: me, mode: 511)}), // 0777
+      ),
+      unsafe('writable by its group or anyone'),
+    );
+  });
+
   test('refuses a folder above it that its group or anyone may write', () {
     expect(
       () => read({dir.path: (owner: 0, mode: 511)}), // 0777

@@ -30,14 +30,16 @@ final class InstalledPrograms {
   /// Reads [folder] for a driver running as the user [driverUser].
   ///
   /// Throws [UnsafeProgramsFolder] when that user could change what runs:
-  /// when it owns, or the folder's group or everyone may write, the folder,
-  /// any entry's program, or any folder above either. It also throws for an
-  /// entry that is not an executable file once its symlinks are followed,
-  /// or whose name is not a program's name, and when the folder cannot be
-  /// listed or a path's owner cannot be read.
+  /// when it owns (unless [driverOwned] allows it), or the folder's group or
+  /// everyone may write, the folder, any entry's program, or any folder
+  /// above either. It also throws for an entry that is not an executable
+  /// file once its symlinks are followed, or whose name is not a program's
+  /// name, and when the folder cannot be listed or a path's owner cannot be
+  /// read.
   static InstalledPrograms read(
     Directory folder, {
     required int driverUser,
+    DriverOwnedPrograms driverOwned = DriverOwnedPrograms.refused,
     FileOwnership Function(String path) stat = _stat,
   }) {
     FileOwnership ownership(String path) {
@@ -51,7 +53,7 @@ final class InstalledPrograms {
     void unchangeable(String path) {
       for (var p = path; ; p = File(p).parent.path) {
         final (:owner, :mode) = ownership(p);
-        if (owner == driverUser) {
+        if (driverOwned == DriverOwnedPrograms.refused && owner == driverUser) {
           throw UnsafeProgramsFolder('$p is owned by the driver\'s user');
         }
         if (mode & _groupOrOtherWrite != 0) {
@@ -99,6 +101,19 @@ final class InstalledPrograms {
     }
     return InstalledPrograms._(Map.unmodifiable(entries));
   }
+}
+
+/// Whether the programs folder, its programs and the folders above them may
+/// be owned by the driver's own user.
+enum DriverOwnedPrograms {
+  /// Refused, since the driver could then change what it runs: a box where
+  /// each suit is a user of its own.
+  refused,
+
+  /// Allowed: a box where one person runs everything as one user, root
+  /// included, so the driver owns `/` and could change anything anyway.
+  /// A folder its group or everyone may write is still refused.
+  allowed,
 }
 
 /// Permission bits: 0022 and 0111 in octal.

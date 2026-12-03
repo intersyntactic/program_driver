@@ -13,7 +13,10 @@
 /// `PROGRAM_DRIVER_TIMEOUT`, in seconds, is how long a program may run before
 /// its group is killed: 600 unless set. `PROGRAM_DRIVER_MAX_OUTPUT_BYTES` is
 /// the most a program may print on stdout, and on stderr, before its group is
-/// killed: 8 MiB unless set.
+/// killed: 8 MiB unless set. `PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS=1` lets the
+/// programs folder be owned by the driver's own user, for a box where one
+/// person runs everything as one user, root included; unset or `0` refuses
+/// it.
 ///
 /// Exits 78 when it cannot start as configured. On SIGTERM or SIGINT it
 /// kills every program still running, group and all, and closes.
@@ -58,12 +61,19 @@ Future<void> main() async {
       ),
     },
   };
+  // wire-ok: an environment variable's value, parsed here once.
+  final driverOwned = switch (env['PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS']) {
+    null || '0' => DriverOwnedPrograms.refused,
+    '1' => DriverOwnedPrograms.allowed,
+    final raw => _fail('PROGRAM_DRIVER_ALLOW_OWN_PROGRAMS: not 0 or 1 ($raw)'),
+  };
   final self = _uidOf(null) ?? _fail('cannot read its own user');
   final InstalledPrograms programs;
   try {
     programs = InstalledPrograms.read(
       Directory(programsFolder),
       driverUser: self,
+      driverOwned: driverOwned,
     );
   } on UnsafeProgramsFolder catch (e) {
     _fail('$e');
