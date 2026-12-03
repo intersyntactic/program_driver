@@ -62,6 +62,17 @@ ran and may already have done something.
 The list says what the airlock may ask for; it confines nothing. The suit
 is the wall: a listed `sh`, `dart` or `git` can do anything the suit can.
 
+## Install
+
+With the Dart SDK:
+
+```sh
+dart pub global activate is_program_driver
+```
+
+That puts a `program_driver` command on your PATH (in `~/.pub-cache/bin`).
+It reads its settings from the environment, below.
+
 ## Running it
 
 systemd starts it once per suit, from `program-contained@.service`
