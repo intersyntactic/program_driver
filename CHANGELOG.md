@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Published on pub.dev. `dart pub global activate is_program_driver`
+  installs a `program_driver` command that runs the service.
+
 ## 0.5.0
 
 - BREAKING for Dart callers: depends on is_program_request_vocabulary
