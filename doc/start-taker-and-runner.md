@@ -161,18 +161,19 @@ channel, and the logbook is not that channel.
 
 ## The installed list
 
-Today the airlock asks the program driver which programs it runs
-(`ProgramDriverSocket.installedPrograms`). After the cutover the airlock
-no longer dials drivers, and the runner answers only the taker. Proposal:
-the taker writes the list into its pool-liveness entry
+The runner answers a `list` request, and the airlock has a client for it
+(`ProgramDriverSocket.installedPrograms`). But nothing calls that client:
+airlock-60 found no caller in the airlock (5 Dec), and a search of every
+intersyntactic repo finds none either. So the taker carries no list for
+now.
+
+If a reader appears, the list goes in the taker's pool-liveness entry
 (`program-driver-serving`, following file_driver's pattern in fold "§4,
-the fast 'no driver' answer comes back"). That way a single entry carries
-both "a member is serving" and "these are its programs". It is written
-once, as the taker starts, and it can't go stale. The runner reads its
-programs folder once, at its own start; the folder changes only with a
-release, and a release restarts both processes. The taker asks the runner
-for the list over the same socket, with the same check, before it writes
-the entry. This is for airlock-60 and tool-7a to agree on.
+the fast 'no driver' answer comes back"). airlock-60 and tool-7a have
+agreed to that shape. The taker would write it once, as it starts, after
+asking the runner over the same checked socket. The list can't go stale:
+the runner reads its programs folder once, at its own start, and the
+folder changes only with a release, which restarts both processes.
 
 ## Lifecycle
 
