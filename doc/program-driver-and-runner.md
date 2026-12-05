@@ -1,4 +1,4 @@
-# The program driver as two processes: a start taker and a runner
+# The program driver as two processes: the driver and the runner
 
 Part of "the airlock dispatches through the logbook", step C. The design is
 `DESIGN.md` in the tool session's `design/airlock-dispatches-through-the-logbook/`
@@ -18,7 +18,7 @@ include earlier wearers' starts.
 
 Under (a), the user the logbook trusts never runs the agent's code:
 
-| | start taker | runner |
+| | driver | runner |
 |---|---|---|
 | user | `program-driver-suit-N` | `suit-N`, as today |
 | unit | its own (infra names it; the `driver:` line maps the user to it) | `program-contained@suit-N` or `program-open@suit-N`, as today |
@@ -31,9 +31,9 @@ given from the programs folder, and streams `Reported` then `Finished`. Only
 its caller changes: `PROGRAM_DRIVER_CALLER` goes from `airlock` to
 `program-driver-suit-N`.
 
-The **start taker** is new: a second executable in this package, built on
+The **driver** is new in this shape: a second executable in this package, built on
 is_allowed_action_taker. Its `perform` is what the airlock's
-`ProgramDriverSocket.runProgram` does today, moved here. The taker and the
+`ProgramDriverSocket.runProgram` does today, moved here. The driver and the
 runner ship from one release, so the wire between them never has to span two
 versions.
 
@@ -45,16 +45,16 @@ The runner checks the caller's user, as today: `SocketUserCheck.only`
 reads the peer's uid from the kernel and accepts only
 `program-driver-suit-N`. A user check is enough here, and no unit check is
 needed. The only process that runs as `program-driver-suit-N` is the
-taker, which never runs agent code, and no `suit-N` process can take on
+driver, which never runs agent code, and no `suit-N` process can take on
 another uid. A unit check between two processes of the same user rests on
 `kernel.yama.ptrace_scope`. A check between two different users rests on
 nothing beyond the kernel's ordinary rule that one user cannot act as
 another.
 
-The taker's user joins group `suit-N` so it can reach the socket
+The driver's user joins group `suit-N` so it can reach the socket
 (`RuntimeDirectoryMode=0750`, socket `0660`), as the airlock's user does
-today. That membership runs in one direction only: it lets the taker reach
-`suit-N`'s files, but gives `suit-N` nothing over the taker.
+today. That membership runs in one direction only: it lets the driver reach
+`suit-N`'s files, but gives `suit-N` nothing over the driver.
 
 ### Is that really the runner on the other end?
 
@@ -71,7 +71,7 @@ release slice.
 
 What tells them apart is that **the runner is its unit's main process**, and
 no agent program ever can be. After connecting, before it sends anything,
-the taker:
+the driver:
 
 1. reads the listener's pidfd from the connection (`SO_PEERPIDFD`), and
    the pid it names. For a connecting socket, the kernel reports the
@@ -90,7 +90,7 @@ The pid read and the liveness check come from is_driver_release_check,
 not a copy here. That is where getting them right was hard: an unreadable
 fdinfo must never read as "reaped", and a pid of -1 must never pass.
 
-**Every read the taker can't make is a refusal.** That covers an
+**Every read the driver can't make is a refusal.** That covers an
 unreadable fdinfo, a pid of -1 or 0, `systemctl` failing, a `MainPID` of
 0, and both units or neither active. Nothing is sent, so the outcome is
 `NothingRan('the program runner could not be confirmed: …')`, which is
@@ -133,10 +133,10 @@ So the runner would need its own FFI accept loop. If `dart:io` ever gains
 this, socket activation is the stronger shape. The `MainPID`
 check gets the same result with code that already exists.
 
-## What the taker does with one allowed start
+## What the driver does with one allowed start
 
 The allow's body is the approved form (fold "the decision IS the approved
-form"): program name, arguments, folder and stdin. The taker acts on that
+form"): program name, arguments, folder and stdin. The driver acts on that
 alone and never reads the proposal.
 
 | what happens | outcome written |
@@ -144,7 +144,7 @@ alone and never reads the proposal.
 | runner unreachable, or fails the check above | `NothingRan(why)` |
 | request sent, `Finished(o)` arrives | `o` |
 | request sent, stream ends without `Finished` | `StoppedPartway(done: null)` |
-| a `perform` that throws | `StoppedPartway(done: null)` (the taker library's rule) |
+| a `perform` that throws | `StoppedPartway(done: null)` (is_allowed_action_taker's rule) |
 
 The program is still checked where it is today. The runner refuses a name
 that isn't in its programs folder, and a folder outside `/home/suit-N`.
@@ -153,8 +153,8 @@ that isn't in its programs folder, and a folder outside `/home/suit-N`.
 user left behind from an earlier life gets `StoppedPartway(done: null)`
 and is never run again, and its program is then sealed (§2's seals).
 
-**Live output.** The runner still streams `Reported` pieces to the taker.
-For now the taker drops them, and the outcome carries the full output up
+**Live output.** The runner still streams `Reported` pieces to the driver.
+For now the driver drops them, and the outcome carries the full output up
 to the byte limit. Whether pieces reach anyone live is Nick's open call
 ("live progress" in the build-time folds). If he wants them, they need a
 channel, and the logbook is not that channel.
@@ -164,20 +164,20 @@ channel, and the logbook is not that channel.
 The runner answers a `list` request, and the airlock has a client for it
 (`ProgramDriverSocket.installedPrograms`). But nothing calls that client:
 airlock-60 found no caller in the airlock (5 Dec), and a search of every
-intersyntactic repo finds none either. So the taker carries no list for
+intersyntactic repo finds none either. So the driver carries no list for
 now.
 
-If a reader appears, the list goes in the taker's pool-liveness entry
+If a reader appears, the list goes in the driver's pool-liveness entry
 (`program-driver-serving`, following file_driver's pattern in fold "§4,
 the fast 'no driver' answer comes back"). airlock-60 and tool-7a have
-agreed to that shape. The taker would write it once, as it starts, after
+agreed to that shape. The driver would write it once, as it starts, after
 asking the runner over the same checked socket. The list can't go stale:
 the runner reads its programs folder once, at its own start, and the
 folder changes only with a release, which restarts both processes.
 
 ## Lifecycle
 
-The taker should run only while the suit is worn. Otherwise it could take
+The driver should run only while the suit is worn. Otherwise it could take
 an allow when no runner is up and could only answer `NothingRan`. Infra
 starts it from both runner units (`Wants=`) and stops it with them
 (`PartOf=`), as `file-driver@` is already tied in. Its serving entry is
@@ -187,16 +187,27 @@ written as it starts, and its stopped entry from `ExecStopPost`.
 
 Nothing changes in production until the cutover (step D):
 - the runner needs no code change;
-- the taker ships in this package and is not started by any unit;
-- at the cutover, infra adds the taker's unit and user, puts
+- the driver ships in this package and is not started by any unit;
+- at the cutover, infra adds the driver's unit and user, puts
   `program-driver-suit-N` in the `driver:` line and in group `suit-N`, and
   sets the runner's `PROGRAM_DRIVER_CALLER` to `program-driver-suit-N`.
   That one setting turns the airlock's old path off.
 
-Executable names: `program_runner` for the runner (today's
-`program_driver`), and `program_start_taker`. Renaming the runner's
-executable changes infra's `ExecStart`, so the rename lands together with
-the cutover.
+## Names
+
+The new process is **the program driver**. Its user
+(`program-driver-suit-N`), its unit and its `driver:` line already call it
+that, and in the dispatch design a driver is the pool member: it takes
+from the logbook and records the outcome. Today's service becomes **the
+program runner**, because running programs as the suit is now all it does.
+
+So the executable `program_driver` changes meaning, and so do the
+runner's settings: they become `PROGRAM_RUNNER_*`. To keep any deployed
+name from meaning two things at once, all of it lands in the one cutover
+deploy. The runner's binary becomes `program_runner` in infra's
+`ExecStart` in the same release that first starts the new
+`program_driver`. Until then, the driver is `bin/driver.dart`, which isn't
+in `pubspec.yaml`'s `executables:`, and no unit starts it.
 
 ## Consequences outside this repo
 
@@ -216,11 +227,11 @@ the cutover.
 
 ## For tool-7a's review
 
-- The `driver:` line maps `program-driver-suit-N` to the taker's unit. No
+- The `driver:` line maps `program-driver-suit-N` to the driver's unit. No
   `driver:` or `reads:` line names `suit-N`.
 - An outcome on a take is accepted only from the live taker. The runner
   never writes to the logbook.
-- Pool-member reads are checked by unit. Only the taker reads; the runner
+- Pool-member reads are checked by unit. Only the driver reads; the runner
   has no logbook connection at all.
 - The runner's socket: callers are checked by user (`program-driver-suit-N`
   only); the runner itself is checked by `MainPID` through the listener's
