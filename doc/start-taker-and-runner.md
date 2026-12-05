@@ -73,20 +73,33 @@ What tells them apart is that **the runner is its unit's main process**, and
 no agent program ever can be. After connecting, before it sends anything,
 the taker:
 
-1. reads the listener's pidfd from the connection (`SO_PEERPIDFD`). For a
-   connecting socket, the kernel reports the process that called `listen`.
-   This is the same read `driver_release.dart` already does from the
-   airlock's side, so it is proven on the box;
+1. reads the listener's pidfd from the connection (`SO_PEERPIDFD`), and
+   the pid it names. For a connecting socket, the kernel reports the
+   process that called `listen`. This is the same read
+   `driver_release.dart` already does from the airlock's side;
 2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
-   with `systemctl show`. At most one is active; a suit is worn one way at a
-   time;
-3. accepts only when the pidfd's pid is that `MainPID` and the pidfd is
-   still alive. The live pidfd keeps a reused pid from passing;
+   with `systemctl show`. Exactly one may be active, since a suit is worn
+   one way at a time;
+3. compares the two pids, and only **then** checks the pidfd is still
+   alive. A pid can be reused, but a pidfd can't: if the listener died
+   before `MainPID` was read, step 3's liveness check sees it dead;
 4. may also require the runner's release slice to match its own, since the
    two always ship together.
 
-A failed check means nothing was sent, so the outcome is
-`NothingRan('the program runner could not be confirmed: …')`, which is true.
+The pid read and the liveness check come from is_driver_release_check,
+not a copy here. That is where getting them right was hard: an unreadable
+fdinfo must never read as "reaped", and a pid of -1 must never pass.
+
+**Every read the taker can't make is a refusal.** That covers an
+unreadable fdinfo, a pid of -1 or 0, `systemctl` failing, a `MainPID` of
+0, and both units or neither active. Nothing is sent, so the outcome is
+`NothingRan('the program runner could not be confirmed: …')`, which is
+true.
+
+`MainPID` is the listener only when the unit runs the runner itself: its
+`ExecStart` names the Dart binary, with `Type=simple` or `Type=exec`, and
+no shell or launcher in between. With a wrapper in between, every start
+is refused. That fails closed, and loudly.
 
 **What this rests on.** An impostor that wanted to pass the check would
 have to accept connections on the runner's own listening socket, which
@@ -108,7 +121,10 @@ outcomes and the reads all sit behind a user boundary.
 Systemd socket activation was also considered: a root-owned folder, with
 the socket's group set to `program-driver-suit-N`. It would remove the
 rebinding path outright, but `dart:io` can't adopt a listening socket it is
-handed, so the runner would need its own FFI accept loop. The `MainPID`
+handed: `ResourceHandle` turns into a file, a socket, a datagram socket or
+a pipe, never a `ServerSocket`, and has no way to wrap a raw descriptor.
+So the runner would need its own FFI accept loop. If `dart:io` ever gains
+this, socket activation is the stronger shape. The `MainPID`
 check gets the same result with code that already exists.
 
 ## What the taker does with one allowed start
@@ -145,8 +161,12 @@ no longer dials drivers, and the runner answers only the taker. Proposal:
 the taker writes the list into its pool-liveness entry
 (`program-driver-serving`, following file_driver's pattern in fold "§4,
 the fast 'no driver' answer comes back"). That way a single entry carries
-both "a member is serving" and "these are its programs". This is for
-airlock-60 and tool-7a to agree on.
+both "a member is serving" and "these are its programs". It is written
+once, as the taker starts, and it can't go stale. The runner reads its
+programs folder once, at its own start; the folder changes only with a
+release, and a release restarts both processes. The taker asks the runner
+for the list over the same socket, with the same check, before it writes
+the entry. This is for airlock-60 and tool-7a to agree on.
 
 ## Lifecycle
 
@@ -177,12 +197,15 @@ the cutover.
   the cutover. The codec that is_program_request_vocabulary 0.3 dropped
   should therefore live in this package, where both of its ends are.
   That unblocks is_executor ^0.5.0 and the newest vocabularies.
-- **The airlock has the rebinding gap today.** `checkDriverRelease` checks
-  user `suit-N` and the release slice, and a program that outlives its run
-  passes both. It closes at the cutover, when the airlock stops dialling.
-  The executor's command parent is a subreaper and sweeps orphans, but I
-  have not confirmed that every leftover is killed after a run that ends
-  normally. Until that is confirmed, assume the gap is open.
+- **The airlock has the rebinding gap today, in production.**
+  `checkDriverRelease` checks user `suit-N` and the release slice, and a
+  program that outlives its run passes both. It would then receive every
+  later start in that wearing. The executor's command parent is a
+  subreaper and sweeps orphans, but nobody has confirmed that every
+  leftover is killed after a run that ends normally, so treat the gap as
+  open. The cheapest patch is the same `MainPID` check in the airlock's
+  `checkDriverRelease`. Whether to make it before the cutover is Nick's
+  call.
 
 ## For tool-7a's review
 
@@ -204,5 +227,11 @@ the cutover.
   box settles it.
 - Does a program's leftover descendant outlive a run that ends normally?
   (executor-1b)
+- Do both runner units start the Dart binary directly, with no forking
+  wrapper, so that `MainPID` is the listener? (infra-a5; today's
+  `ExecStart=/opt/intersyntactic-suits/current/bin/program_driver` with
+  `Type=simple` reads that way, if `bin/program_driver` is the compiled
+  executable and not a script.)
+- is_driver_release_check's round 3, for the pid and liveness reads.
 - The installed list in the serving entry (airlock-60, tool-7a).
 - Live output (Nick).
