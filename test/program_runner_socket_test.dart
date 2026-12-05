@@ -1,0 +1,172 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
+import 'package:is_program_driver/is_program_driver.dart';
+import 'package:is_program_driver/src/program_runner_socket.dart';
+import 'package:is_program_driver/src/runner_wire.dart';
+import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
+import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
+import 'package:test/test.dart';
+
+final me = UserId.parse(
+  int.parse(Process.runSync('id', ['-u']).stdout.toString().trim()),
+)!;
+final sh = ProgramName.parse('sh')!;
+
+Future<String?> accepted(Socket _) async => null;
+
+void main() {
+  late Directory dir;
+  late Directory root;
+  late File socket;
+
+  setUp(() async {
+    // A Unix socket's path is short on macOS, so not under the test's own
+    // temp directory.
+    dir = await Directory('/tmp').createTemp('prs');
+    root = await Directory('${dir.path}/home').create();
+    socket = File('${dir.path}/s');
+    await Link('${dir.path}/programs/sh').create('/bin/sh', recursive: true);
+  });
+  tearDown(() => dir.delete(recursive: true));
+
+  Future<void> startRunner() async {
+    final runner = await ProgramDriver.start(
+      root: root,
+      // A test's folders are its own user's, under a /tmp anyone may write,
+      // so the folder is read as if root had installed it.
+      programs: InstalledPrograms.read(
+        Directory('${dir.path}/programs'),
+        driverUser: me.number,
+        stat: (_) => (owner: 0, mode: 493), // 0755
+      ),
+      caller: me,
+      socket: socket,
+      timeout: const Duration(seconds: 30),
+    );
+    addTearDown(runner.close);
+  }
+
+  /// A server at [socket] that answers every connection with [lines], then
+  /// hangs up, standing in for a runner that fails partway.
+  Future<void> startFakeRunner(List<String> lines) async {
+    final server = await ServerSocket.bind(
+      InternetAddress(socket.path, type: InternetAddressType.unix),
+      0,
+    );
+    addTearDown(server.close);
+    server.listen((s) async {
+      await s.drain<void>();
+      for (final line in lines) {
+        s.write('$line\n');
+      }
+      await s.close();
+    });
+  }
+
+  Future<Outcome<ExecResult>> run(
+    ProgramRunnerSocket runner,
+    String script, {
+    void Function(Printed printed)? report,
+  }) => runner.runProgram(sh, Args(['-c', script]), report: report ?? (_) {});
+
+  test('runs a program through a confirmed runner', () async {
+    await startRunner();
+    final printed = <Printed>[];
+    final out = await run(
+      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      'echo hi; touch ran',
+      report: printed.add,
+    );
+    final exited = (out as Ran<ExecResult>).output as Exited;
+    expect(exited.exitCode, 0);
+    expect(exited.stdout, 'hi\n');
+    expect([for (final p in printed) p.text], ['hi\n']);
+    expect(File('${root.path}/ran').existsSync(), isTrue);
+  });
+
+  test('sends nothing to a connection it can not confirm', () async {
+    await startRunner();
+    final out = await run(
+      ProgramRunnerSocket(
+        socket,
+        confirmRunner: (_) async => 'its pid is not MainPID',
+      ),
+      'touch ran',
+    );
+    expect(
+      (out as NothingRan).why,
+      'program runner: not the runner: its pid is not MainPID',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
+
+  test('takes a check that throws as a refusal, never a pass', () async {
+    await startRunner();
+    final out = await run(
+      ProgramRunnerSocket(
+        socket,
+        confirmRunner: (_) async =>
+            throw const FileSystemException('fdinfo unreadable'),
+      ),
+      'touch ran',
+    );
+    expect((out as NothingRan).why, contains('could not be confirmed'));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
+
+  test('says nothing ran when there is no runner to reach', () async {
+    final out = await run(
+      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      'true',
+    );
+    expect(out, isA<NothingRan>());
+  });
+
+  test('says it may have run when the runner stops partway', () async {
+    await startFakeRunner([
+      jsonEncode(const Reported(Printed(Channel.stdout, 'half')).toJson()),
+    ]);
+    final out = await run(
+      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      'true',
+    );
+    expect(out, isA<StoppedPartway<ExecResult>>());
+    expect((out as StoppedPartway<ExecResult>).done, isNull);
+  });
+
+  test('says it may have run when the runner answers nonsense', () async {
+    await startFakeRunner(['{"kind":"finished","outcome":{"kind":"ok"}}']);
+    final out = await run(
+      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      'true',
+    );
+    expect((out as StoppedPartway<ExecResult>).why, contains('unreadable'));
+  });
+
+  test('asks the runner which programs it runs', () async {
+    await startRunner();
+    expect(
+      await ProgramRunnerSocket(
+        socket,
+        confirmRunner: accepted,
+      ).installedPrograms(),
+      {sh},
+    );
+  });
+
+  test('does not ask a runner it can not confirm', () async {
+    await startRunner();
+    expect(
+      ProgramRunnerSocket(
+        socket,
+        confirmRunner: (_) async => 'not MainPID',
+      ).installedPrograms(),
+      throwsA(isA<InstalledProgramsUnknown>()),
+    );
+  });
+}

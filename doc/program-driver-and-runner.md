@@ -167,7 +167,7 @@ airlock-60 found no caller in the airlock (5 Dec), and a search of every
 intersyntactic repo finds none either. So the driver carries no list for
 now.
 
-One reader is planned: loop_launcher's task 74, a check at a trajectory's
+One reader is planned: trajectory_runner's task 74, a check at a trajectory's
 start against the installed programs, waiting on Nick. It can't dial the
 runner, which answers only the driver. When it is built, the list goes in the driver's pool-liveness entry
 (`program-driver-serving`, following file_driver's pattern in fold "§4,
