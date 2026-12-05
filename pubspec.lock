@@ -157,8 +157,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: c922ae61853196382cee0d7011210be3197e7907
-      resolved-ref: c922ae61853196382cee0d7011210be3197e7907
+      ref: fa48922e3bafd552f108609c8aa36e4790f59349
+      resolved-ref: fa48922e3bafd552f108609c8aa36e4790f59349
       url: "https://github.com/intersyntactic/allowed_action_taker"
     source: git
     version: "0.1.0-dev"
@@ -170,6 +170,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.0"
+  is_driver_release_check:
+    dependency: "direct dev"
+    description:
+      name: is_driver_release_check
+      sha256: "41e830ce90449bcd2b5e117098a93b92e325fb5c9a4e864ac56ef3f93adb8e87"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.1"
   is_executor:
     dependency: "direct main"
     description:

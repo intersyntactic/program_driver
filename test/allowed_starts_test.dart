@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:is_allowed_action_taker/is_allowed_action_taker.dart';
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_driver_release_check/is_driver_release_check.dart'
+    show TakeNonce;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
