@@ -3,24 +3,23 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
 import 'package:is_executor/is_executor.dart' as executor;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'installed_programs.dart';
+import 'runner_wire.dart';
 import 'system_program.dart';
 
 /// The program driver: a service on a Unix socket that starts programs under
 /// its root, the suit's home, for the airlock's user alone.
 ///
 /// A caller connects, sends one [ProgramRequest] as JSON (see
-/// [encodeProgramRequest]) and closes its side. For a
-/// program to run, the driver answers one line per [ProgramMessage] (see
-/// [encodeProgramMessage], with [encodePrinted] for each report and
-/// [encodeExecResult] for the outcome): a
-/// [Reported] for each piece the program prints, as it prints it, then one
-/// [Finished]. Asked which programs are installed, it answers one line,
+/// `runner_wire.dart`) and closes its side. For a program to run, the
+/// driver answers one line per [RunnerReply]: a [Reported] for each piece
+/// the program prints, as it prints it, then one [Finished]. Asked which programs are installed, it answers one line,
 /// their names. Then it closes. Who is calling is read from the socket as
 /// the kernel reports it, never from the request.
 ///
@@ -162,12 +161,11 @@ final class ProgramDriver {
       }
       void send(Object? json) =>
           socket.add(utf8.encode('${jsonEncode(json)}\n'));
-      void message(ProgramMessage<Printed, ExecResult> m) =>
-          send(encodeProgramMessage(m, encodePrinted, encodeExecResult));
+      void reply(RunnerReply r) => send(r.toJson());
       if (tooLarge) {
-        message(const Finished(NothingRan('request too large')));
+        reply(const Finished(NothingRan('request too large')));
       } else {
-        await _answer(request.takeBytes(), send, message);
+        await _answer(request.takeBytes(), send, reply);
       }
       await socket.close();
     } on SocketException {
@@ -175,21 +173,23 @@ final class ProgramDriver {
     }
   }
 
-  /// Answers the request in [bytes]: a run with a line per message through
-  /// [message], a list of the installed programs with one line through
+  /// Answers the request in [bytes]: a run with a line per reply through
+  /// [reply], a list of the installed programs with one line through
   /// [send].
   Future<void> _answer(
     Uint8List bytes,
     void Function(Object? json) send,
-    void Function(ProgramMessage<Printed, ExecResult>) message,
+    void Function(RunnerReply) reply,
   ) async {
     final ProgramRequest request;
     try {
-      request = decodeProgramRequest(jsonDecode(utf8.decode(bytes)));
+      request = programRequestFromJson(
+        decodeJsonRefusingDuplicateKeysAndUnsafeIntegers(utf8.decode(bytes)),
+      );
     } on FormatException catch (e) {
-      // Infra's deploy proof matches this text on the box, so it changes
+      // Infra's deploy proof matches "not a start" on the box, so it changes
       // only together with that proof.
-      message(Finished(NothingRan('not a start: ${e.message}')));
+      reply(Finished(NothingRan('not a start: ${e.message}')));
       return;
     }
     switch (request) {
@@ -197,11 +197,11 @@ final class ProgramDriver {
         final outcome = await _run(
           program,
           args,
-          report: (p) => message(Reported(p)),
+          report: (p) => reply(Reported(p)),
         );
-        message(Finished(outcome));
+        reply(Finished(outcome));
       case ListInstalledProgramsRequest():
-        send(encodeProgramNames(_programs.names));
+        send(programNamesToJson(_programs.names));
     }
   }
 
@@ -234,7 +234,7 @@ final class ProgramDriver {
         ).start(
           [path, ...args.args],
           input: args.stdin,
-          workingSubdir: args.inFolder.value,
+          workingSubdir: args.inFolder,
           quiet: quiet,
           maxOutputBytes: maxOutputBytes,
           taps: executor.ExecTaps.none,

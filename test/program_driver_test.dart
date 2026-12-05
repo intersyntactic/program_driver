@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
+import 'package:is_program_driver/src/runner_wire.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
@@ -78,24 +79,16 @@ void main() {
       0,
     );
     try {
-      s.add(
-        utf8.encode(
-          jsonEncode(encodeProgramRequest(RunProgramRequest(program, args))),
-        ),
-      );
+      s.add(utf8.encode(jsonEncode(RunProgramRequest(program, args).toJson())));
       await s.close();
       await for (final line
           in s
               .cast<List<int>>()
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
-        switch (decodeProgramMessage(
-          jsonDecode(line),
-          decodePrinted,
-          decodeExecResult,
-        )) {
-          case Reported(:final progress):
-            report(progress);
+        switch (RunnerReply.fromJson(jsonDecode(line))) {
+          case Reported(:final printed):
+            report(printed);
           case Finished(:final outcome):
             return outcome;
         }
@@ -133,7 +126,10 @@ void main() {
     final lines = await raw(
       jsonEncode({
         'kind': 'run',
-        'programToRun': encodeProgramToRun(sh, Args(['-c', 'echo x'])),
+        'programToRun': {
+          'program': sh.toJson(),
+          'args': Args(['-c', 'echo x']).toJson(),
+        },
       }),
     );
     expect(
@@ -175,11 +171,7 @@ void main() {
   test('refuses what is not a start', () async {
     await start();
     final lines = await raw('{"program":"sh -c \'touch ran\'"}');
-    final finished = decodeProgramMessage(
-      jsonDecode(lines.single),
-      decodePrinted,
-      decodeExecResult,
-    ) as Finished<Printed, ExecResult>;
+    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
   });
 
@@ -268,15 +260,11 @@ void main() {
         'kind': 'run',
         'programToRun': {
           'program': '/bin/sh',
-          'args': encodeArgs(Args(['-c', 'touch ran'])),
+          'args': Args(['-c', 'touch ran']).toJson(),
         },
       }),
     );
-    final finished = decodeProgramMessage(
-      jsonDecode(lines.single),
-      decodePrinted,
-      decodeExecResult,
-    ) as Finished<Printed, ExecResult>;
+    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
     expect(File('${root.path}/ran').existsSync(), isFalse);
   });
@@ -284,9 +272,9 @@ void main() {
   test('says which programs it runs', () async {
     await start();
     final lines = await raw(
-      jsonEncode(encodeProgramRequest(const ListInstalledProgramsRequest())),
+      jsonEncode(const ListInstalledProgramsRequest().toJson()),
     );
-    expect(decodeProgramNames(jsonDecode(lines.single)), {sh});
+    expect(programNamesFromJson(jsonDecode(lines.single)), {sh});
   });
 
   /// Runs `sh -c [script]`, returning its outcome and what it reported.

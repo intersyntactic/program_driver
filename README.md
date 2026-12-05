@@ -16,22 +16,28 @@ kernel reports it, never from the request.
 
 ## The wire
 
-One connection per request, one JSON value per line, with the codecs from
-is_program_request_vocabulary and is_outcome_vocabulary. The caller sends one `ProgramRequest` (`encodeProgramRequest`)
-and closes its side:
+One connection per request, one JSON value per line. The format is this
+package's own (`lib/src/runner_wire.dart`), and it writes exactly the bytes
+is_program_request_vocabulary 0.1 and is_outcome_vocabulary 0.1 wrote, so a
+caller still on those reads it unchanged. The caller sends one request and
+closes its side:
 
-- `{"kind": "run", "programToRun": encodeProgramToRun(program, args)}`: the
-  service answers a `Reported` for each piece the program prints, as it
-  prints it, then one `Finished` with the outcome (`encodeProgramMessage`
-  with `encodePrinted` and `encodeExecResult`), and closes;
+- `{"kind": "run", "programToRun": {"program": …, "args": …}}`, with the
+  program's name and its `Args` as their own `toJson` writes them: the
+  service answers a `{"kind": "reported", "progress": {"kind": "printed",
+  "channel": …, "text": …}}` for each piece the program prints, as it
+  prints it, then one `{"kind": "finished", "outcome": …}`, and closes;
 - `{"kind": "list"}`: the service answers one line, the names of the
   programs it runs as a sorted list, and closes.
+
+A request with a field it doesn't have, or a name written twice, is not a
+request.
 
 Anything else is answered with a `Finished` whose outcome is
 `NothingRan("not a start: …")`. A peer that is not the caller is hung up on
 unanswered, and the service says why on stderr (`refused a peer: …`).
 
-The caller is the airlock's own, written against the same vocabularies; this
+The caller is the airlock's own, written against the 0.1 vocabularies; this
 package ships only the service.
 
 ## The programs it runs
