@@ -1,0 +1,208 @@
+# The program driver as two processes: a start taker and a runner
+
+Part of "the airlock dispatches through the logbook", step C. The design is
+`DESIGN.md` in the tool session's `design/airlock-dispatches-through-the-logbook/`
+folder. It is cited below by section (§2, §4, §7) and by its 5 Dec
+build-time folds. Nick chose this split, option (a), on 5 Dec 2026.
+
+## Why two
+
+Once the airlock dispatches through the logbook, a driver is a pool member.
+It takes an allowed action from the logbook, acts on it, and writes the
+outcome. The logbook trusts a pool member by its user and its unit. A
+program the driver starts runs as the driver's user, in the driver's unit.
+So if one process both took work and started programs, the agent's `sh`
+would pass every check the logbook makes. It could write the outcome of a
+take before the driver did, and it could read the pool's chains, which
+include earlier wearers' starts.
+
+Under (a), the user the logbook trusts never runs the agent's code:
+
+| | start taker | runner |
+|---|---|---|
+| user | `program-driver-suit-N` | `suit-N`, as today |
+| unit | its own (infra names it; the `driver:` line maps the user to it) | `program-contained@suit-N` or `program-open@suit-N`, as today |
+| talks to | the logbook, and the runner's socket | nothing; it is called |
+| runs agent code | never | always: that is its job |
+
+The **runner** is today's service, unchanged. It listens on
+`/run/program/suit-N/driver.sock`, accepts one user, runs the program it is
+given from the programs folder, and streams `Reported` then `Finished`. Only
+its caller changes: `PROGRAM_DRIVER_CALLER` goes from `airlock` to
+`program-driver-suit-N`.
+
+The **start taker** is new: a second executable in this package, built on
+is_allowed_action_taker. Its `perform` is what the airlock's
+`ProgramDriverSocket.runProgram` does today, moved here. The taker and the
+runner ship from one release, so the wire between them never has to span two
+versions.
+
+## The runner's socket: a trust edge in both directions
+
+### Who may call the runner
+
+The runner checks the caller's user, as today: `SocketUserCheck.only`
+reads the peer's uid from the kernel and accepts only
+`program-driver-suit-N`. A user check is enough here, and no unit check is
+needed. The only process that runs as `program-driver-suit-N` is the
+taker, which never runs agent code, and no `suit-N` process can take on
+another uid. A unit check between two processes of the same user rests on
+`kernel.yama.ptrace_scope`. A check between two different users rests on
+nothing beyond the kernel's ordinary rule that one user cannot act as
+another.
+
+The taker's user joins group `suit-N` so it can reach the socket
+(`RuntimeDirectoryMode=0750`, socket `0660`), as the airlock's user does
+today. That membership runs in one direction only: it lets the taker reach
+`suit-N`'s files, but gives `suit-N` nothing over the taker.
+
+### Is that really the runner on the other end?
+
+This is the edge the split adds, and the airlock has the same gap today.
+
+The socket's folder, `RuntimeDirectory=program/%i`, is owned by `suit-N`.
+The agent's code runs as `suit-N`, so it can delete `driver.sock` and listen
+at that path itself. A program that did this would receive the next approved
+start, with its arguments and stdin, and could answer with any outcome it
+liked. Checking the user doesn't catch it, because the impostor is
+`suit-N` too. Checking the unit or the release doesn't catch it either: the
+agent's programs are the runner's children, in the runner's own cgroup and
+release slice.
+
+What tells them apart is that **the runner is its unit's main process**, and
+no agent program ever can be. After connecting, before it sends anything,
+the taker:
+
+1. reads the listener's pidfd from the connection (`SO_PEERPIDFD`). For a
+   connecting socket, the kernel reports the process that called `listen`.
+   This is the same read `driver_release.dart` already does from the
+   airlock's side, so it is proven on the box;
+2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
+   with `systemctl show`. At most one is active; a suit is worn one way at a
+   time;
+3. accepts only when the pidfd's pid is that `MainPID` and the pidfd is
+   still alive. The live pidfd keeps a reused pid from passing;
+4. may also require the runner's release slice to match its own, since the
+   two always ship together.
+
+A failed check means nothing was sent, so the outcome is
+`NothingRan('the program runner could not be confirmed: …')`, which is true.
+
+**What this rests on.** An impostor that wanted to pass the check would
+have to accept connections on the runner's own listening socket, which
+means getting hold of that socket's file descriptor:
+- by inheriting it: the executor's command parent calls `close_range`
+  before it starts a program (`native/command_parent.c`), so no program
+  gets it;
+- by taking it from the runner (`ptrace`, `pidfd_getfd`, `/proc/<pid>/fd`):
+  that needs ptrace rights over the runner. With `ptrace_scope` set to 1
+  or higher, a process may only trace its own descendants, and the runner
+  is the agent's ancestor. On syd `ptrace_scope` is 1 (infra-a5, 5 Dec).
+
+So this one edge does rest on a kernel setting. It can't be avoided: the
+runner has to be `suit-N` to start programs as `suit-N`, without root or
+transient units, which Nick turned down as too complex. But only the
+**content of a start's own outcome** rests on it. The takes, the other
+outcomes and the reads all sit behind a user boundary.
+
+Systemd socket activation was also considered: a root-owned folder, with
+the socket's group set to `program-driver-suit-N`. It would remove the
+rebinding path outright, but `dart:io` can't adopt a listening socket it is
+handed, so the runner would need its own FFI accept loop. The `MainPID`
+check gets the same result with code that already exists.
+
+## What the taker does with one allowed start
+
+The allow's body is the approved form (fold "the decision IS the approved
+form"): program name, arguments, folder and stdin. The taker acts on that
+alone and never reads the proposal.
+
+| what happens | outcome written |
+|---|---|
+| runner unreachable, or fails the check above | `NothingRan(why)` |
+| request sent, `Finished(o)` arrives | `o` |
+| request sent, stream ends without `Finished` | `StoppedPartway(done: null)` |
+| a `perform` that throws | `StoppedPartway(done: null)` (the taker library's rule) |
+
+The program is still checked where it is today. The runner refuses a name
+that isn't in its programs folder, and a folder outside `/home/suit-N`.
+
+**The standing duty** (§2). A start is never a read. So every take this
+user left behind from an earlier life gets `StoppedPartway(done: null)`
+and is never run again, and its program is then sealed (§2's seals).
+
+**Live output.** The runner still streams `Reported` pieces to the taker.
+For now the taker drops them, and the outcome carries the full output up
+to the byte limit. Whether pieces reach anyone live is Nick's open call
+("live progress" in the build-time folds). If he wants them, they need a
+channel, and the logbook is not that channel.
+
+## The installed list
+
+Today the airlock asks the program driver which programs it runs
+(`ProgramDriverSocket.installedPrograms`). After the cutover the airlock
+no longer dials drivers, and the runner answers only the taker. Proposal:
+the taker writes the list into its pool-liveness entry
+(`program-driver-serving`, following file_driver's pattern in fold "§4,
+the fast 'no driver' answer comes back"). That way a single entry carries
+both "a member is serving" and "these are its programs". This is for
+airlock-60 and tool-7a to agree on.
+
+## Lifecycle
+
+The taker should run only while the suit is worn. Otherwise it could take
+an allow when no runner is up and could only answer `NothingRan`. Infra
+starts it from both runner units (`Wants=`) and stops it with them
+(`PartOf=`), as `file-driver@` is already tied in. Its serving entry is
+written as it starts, and its stopped entry from `ExecStopPost`.
+
+## The switch, and what changes before the cutover
+
+Nothing changes in production until the cutover (step D):
+- the runner needs no code change;
+- the taker ships in this package and is not started by any unit;
+- at the cutover, infra adds the taker's unit and user, puts
+  `program-driver-suit-N` in the `driver:` line and in group `suit-N`, and
+  sets the runner's `PROGRAM_DRIVER_CALLER` to `program-driver-suit-N`.
+  That one setting turns the airlock's old path off.
+
+Executable names: `program_runner` for the runner (today's
+`program_driver`), and `program_start_taker`. Renaming the runner's
+executable changes infra's `ExecStart`, so the rename lands together with
+the cutover.
+
+## Consequences outside this repo
+
+- **Task 27's premise flips.** The runner's socket and its codec outlive
+  the cutover. The codec that is_program_request_vocabulary 0.3 dropped
+  should therefore live in this package, where both of its ends are.
+  That unblocks is_executor ^0.5.0 and the newest vocabularies.
+- **The airlock has the rebinding gap today.** `checkDriverRelease` checks
+  user `suit-N` and the release slice, and a program that outlives its run
+  passes both. It closes at the cutover, when the airlock stops dialling.
+  The executor's command parent is a subreaper and sweeps orphans, but I
+  have not confirmed that every leftover is killed after a run that ends
+  normally. Until that is confirmed, assume the gap is open.
+
+## For tool-7a's review
+
+- The `driver:` line maps `program-driver-suit-N` to the taker's unit. No
+  `driver:` or `reads:` line names `suit-N`.
+- An outcome on a take is accepted only from the live taker. The runner
+  never writes to the logbook.
+- Pool-member reads are checked by unit. Only the taker reads; the runner
+  has no logbook connection at all.
+- The runner's socket: callers are checked by user (`program-driver-suit-N`
+  only); the runner itself is checked by `MainPID` through the listener's
+  pidfd; the residual is fd theft, closed by `close_range` and
+  `ptrace_scope` ≥ 1.
+
+## Open
+
+- Does `SO_PEERPIDFD` on the connecting side name the listener on the
+  kernel syd runs? `driver_release.dart` relies on it today. A test on the
+  box settles it.
+- Does a program's leftover descendant outlive a run that ends normally?
+  (executor-1b)
+- The installed list in the serving entry (airlock-60, tool-7a).
+- Live output (Nick).
