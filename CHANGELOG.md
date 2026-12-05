@@ -9,10 +9,12 @@
 - A request is read strictly: a field it doesn't have, a name written twice
   in one object, or an `inFolder` not in normal form is answered
   `NothingRan("not a start: …")` and starts nothing.
-- Requires is_executor `^0.5.0`, is_program_request_vocabulary `^0.3.0`,
+- Requires is_executor `^0.6.0`, is_program_request_vocabulary `^0.3.0`,
   is_outcome_vocabulary `^0.2.0` and checked_json `^0.5.0`. The executor no
-  longer searches the folder a command runs in for a bare program name; this
-  driver always starts programs by absolute path, so it was never reached.
+  longer searches PATH or the folder a command runs in, and tells a program
+  its file as its name. This driver always started each program by its
+  entry's path in the programs folder, so what runs, and the name it sees
+  (`…/programs/git`, so busybox still picks `git`), are unchanged.
 
 ## 0.5.3
 
