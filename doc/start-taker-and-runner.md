@@ -98,8 +98,14 @@ true.
 
 `MainPID` is the listener only when the unit runs the runner itself: its
 `ExecStart` names the Dart binary, with `Type=simple` or `Type=exec`, and
-no shell or launcher in between. With a wrapper in between, every start
-is refused. That fails closed, and loudly.
+no shell or launcher in between. On syd both runner units are like this
+(infra-a5, 5 Dec): `Type=simple`, with `ExecStart` pointing at the
+compiled binary, and no `.socket` unit. The only shell is a root
+`ExecStartPre` guard, which exits before the main process starts.
+**Infra must keep it that way.** A wrapper added later would make every
+start refused. That fails closed, but it looks like a broken driver
+rather than a broken unit. So infra's unit test should assert that
+`ExecStart` points at the binary.
 
 **What this rests on.** An impostor that wanted to pass the check would
 have to accept connections on the runner's own listening socket, which
@@ -227,11 +233,6 @@ the cutover.
   box settles it.
 - Does a program's leftover descendant outlive a run that ends normally?
   (executor-1b)
-- Do both runner units start the Dart binary directly, with no forking
-  wrapper, so that `MainPID` is the listener? (infra-a5; today's
-  `ExecStart=/opt/intersyntactic-suits/current/bin/program_driver` with
-  `Type=simple` reads that way, if `bin/program_driver` is the compiled
-  executable and not a script.)
 - is_driver_release_check's round 3, for the pid and liveness reads.
 - The installed list in the serving entry (airlock-60, tool-7a).
 - Live output (Nick).
