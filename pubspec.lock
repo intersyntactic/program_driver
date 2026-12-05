@@ -153,6 +153,31 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  is_allowed_action_taker:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: fa48922e3bafd552f108609c8aa36e4790f59349
+      resolved-ref: fa48922e3bafd552f108609c8aa36e4790f59349
+      url: "https://github.com/intersyntactic/allowed_action_taker"
+    source: git
+    version: "0.1.0-dev"
+  is_content_id:
+    dependency: "direct dev"
+    description:
+      name: is_content_id
+      sha256: "40381247bf99e093eab9951d070ab2b416e526a9639ec85f80179ee26ef35e12"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
+  is_driver_release_check:
+    dependency: "direct dev"
+    description:
+      name: is_driver_release_check
+      sha256: "41e830ce90449bcd2b5e117098a93b92e325fb5c9a4e864ac56ef3f93adb8e87"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.1"
   is_executor:
     dependency: "direct main"
     description:
@@ -161,6 +186,30 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.0"
+  is_logbook:
+    dependency: "direct dev"
+    description:
+      name: is_logbook
+      sha256: "6c101bfeab1bb1042381fdd7160a569c5c9867abdd8aff4dd000ad9eccd520e6"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.8.1"
+  is_logbook_client:
+    dependency: "direct main"
+    description:
+      name: is_logbook_client
+      sha256: b1908fb1b5258ee0bea145aefd145cd990d16275f0d15e054ffd00eadb169179
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.9.0"
+  is_logbook_format:
+    dependency: "direct dev"
+    description:
+      name: is_logbook_format
+      sha256: "9b700d5bfb296d566240da184c705a01f6c8e1cf36ffad0a131dfd035bdd6165"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.3"
   is_outcome_vocabulary:
     dependency: "direct main"
     description:
@@ -193,6 +242,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.1"
+  is_shapes:
+    dependency: transitive
+    description:
+      name: is_shapes
+      sha256: c38cb295dca99350d6f0e1dd081e13bcbbfa7ed62b08d8960c7f4c8011c36162
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.7.1"
   is_unix_socket_user_check:
     dependency: "direct main"
     description:
