@@ -27,12 +27,13 @@ final sh = ProgramName.parse('sh')!;
 final decisionKind = Kind.parse('decision')!;
 final takeKind = Kind.parse('take')!;
 final outcomeKind = Kind.parse('outcome')!;
+final servingKind = Kind.parse('serving')!;
 
 Uint8List bytesOf(String s) => utf8.encode(s);
 
 /// Stand-in bodies until is_airlock_api publishes the real ones: a decision
 /// is `allow <pool> <request JSON>`, a take is `<member> <nonce>`, an
-/// outcome is its JSON.
+/// outcome is its JSON, and serving is `<member> serves <pool>`.
 final class StandInEntries
     implements ReadsAndWritesTakeEntries<RunProgramRequest, ExecResult> {
   StandInEntries(this.member, {this.pool = 'program-suit-1'});
@@ -42,6 +43,10 @@ final class StandInEntries
 
   @override
   Set<Kind> get kinds => {decisionKind, takeKind, outcomeKind};
+
+  @override
+  EntryToWrite get serving =>
+      (kind: servingKind, body: bytesOf('$member serves $pool'));
 
   @override
   RunProgramRequest? allowed(Entry entry) {
@@ -116,7 +121,7 @@ void main() {
     logbook = await LogbookService.start(
       Logbook.open(Directory('${dir.path}/j')..createSync())!,
       SenderTable.parse(
-        bytesOf('$myName decision take outcome\nreads: $myName *\n'),
+        bytesOf('$myName decision take outcome serving\nreads: $myName *\n'),
       ),
       File('${dir.path}/w.sock'),
       readSocket: File('${dir.path}/r.sock'),
@@ -174,6 +179,24 @@ void main() {
     unawaited(taker.run());
     return taker;
   }
+
+  test(
+    'the pool is served by a root entry before any start is taken',
+    () async {
+      final decision = await allow(RunProgramRequest(sh, Args(['-c', 'true'])));
+      startTaker((_) async => null);
+      await chainAfter(decision, 2);
+      final served = await reader
+          .subscribe(kinds: {servingKind})
+          .expand((s) => [if (s case final Entry entry) entry])
+          .first;
+      expect(served.previous, isNull);
+      expect(
+        utf8.decode(served.body),
+        'program-driver-suit-1 serves program-suit-1',
+      );
+    },
+  );
 
   test(
     'an allowed start is taken, run once, and its outcome recorded',
