@@ -36,7 +36,7 @@ Uint8List bytesOf(String s) => utf8.encode(s);
 /// outcome is its JSON, and serving is `<member> serves <pool>`.
 final class StandInEntries
     implements ReadsAndWritesTakeEntries<RunProgramRequest, ExecResult> {
-  StandInEntries(this.member, {this.pool = 'program-suit-1'});
+  StandInEntries(this.member, {this.pool = 'program-driver-suit-1'});
 
   final String member;
   final String pool;
@@ -138,7 +138,7 @@ void main() {
   Future<ObjectId> allow(RunProgramRequest start) async =>
       switch (await writer.write(
         decisionKind,
-        bytesOf('allow program-suit-1 ${jsonEncode(start.toJson())}'),
+        bytesOf('allow program-driver-suit-1 ${jsonEncode(start.toJson())}'),
       )) {
         Written(:final entry) => entry,
         final other => throw StateError('$other'),
@@ -193,7 +193,7 @@ void main() {
       expect(served.previous, isNull);
       expect(
         utf8.decode(served.body),
-        'program-driver-suit-1 serves program-suit-1',
+        'program-driver-suit-1 serves program-driver-suit-1',
       );
     },
   );
