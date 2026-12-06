@@ -157,8 +157,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: fa48922e3bafd552f108609c8aa36e4790f59349
-      resolved-ref: fa48922e3bafd552f108609c8aa36e4790f59349
+      ref: "5fe9a246e7b8c7277a88a64ec42116e78abf09a3"
+      resolved-ref: "5fe9a246e7b8c7277a88a64ec42116e78abf09a3"
       url: "https://github.com/intersyntactic/allowed_action_taker"
     source: git
     version: "0.1.0-dev"
@@ -174,10 +174,10 @@ packages:
     dependency: "direct dev"
     description:
       name: is_driver_release_check
-      sha256: "41e830ce90449bcd2b5e117098a93b92e325fb5c9a4e864ac56ef3f93adb8e87"
+      sha256: b809f0a530d24d095527fc0bf70c9f1a82d721787bb7af26125ee08fb40c33d4
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.1"
+    version: "0.3.2"
   is_executor:
     dependency: "direct main"
     description:
@@ -190,26 +190,26 @@ packages:
     dependency: "direct dev"
     description:
       name: is_logbook
-      sha256: "6c101bfeab1bb1042381fdd7160a569c5c9867abdd8aff4dd000ad9eccd520e6"
+      sha256: d08be2e13091f7d9cd4cdeef3205f238995542a2cd228829a9b22b8a1cdcc406
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.1"
+    version: "0.8.2"
   is_logbook_client:
     dependency: "direct main"
     description:
       name: is_logbook_client
-      sha256: b1908fb1b5258ee0bea145aefd145cd990d16275f0d15e054ffd00eadb169179
+      sha256: b8298fa64bd3f0d2e5c903a4c57ffdc2f02e1c6d9159a6b16dbbbb30ab27d7b4
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.10.1"
   is_logbook_format:
     dependency: "direct dev"
     description:
       name: is_logbook_format
-      sha256: "9b700d5bfb296d566240da184c705a01f6c8e1cf36ffad0a131dfd035bdd6165"
+      sha256: ed6160983861d786997219eddf657ace94427b28212fd31ec2fe1604efdf1a86
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.3"
+    version: "0.3.0"
   is_outcome_vocabulary:
     dependency: "direct main"
     description:
