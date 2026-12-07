@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:is_allowed_action_taker/is_allowed_action_taker.dart';
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
-import 'package:is_driver_release_check/is_driver_release_check.dart'
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_version_check/is_driver_version_check.dart'
     show TakeNonce;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
@@ -31,28 +31,29 @@ final servingKind = Kind.parse('serving')!;
 
 Uint8List bytesOf(String s) => utf8.encode(s);
 
-/// Stand-in bodies until is_airlock_api publishes the real ones: a decision
-/// is `allow <pool> <request JSON>`, a take is `<member> <nonce>`, an
-/// outcome is its JSON, and serving is `<member> serves <pool>`.
+/// Stand-in bodies on made-up kinds: a decision is
+/// `allow <driver> <request JSON>`, a take is `<unit> <nonce>`, an outcome
+/// is its JSON, and serving is `<unit> serves <driver>`. The real airlock kinds can't be modelled by
+/// one test user: only the airlock's user may extend a real decision chain.
 final class StandInEntries
     implements ReadsAndWritesTakeEntries<RunProgramRequest, ExecResult> {
-  StandInEntries(this.member, {this.pool = 'program-driver-suit-1'});
+  StandInEntries(this.unit, {this.driver = 'program-driver-suit-1'});
 
-  final String member;
-  final String pool;
+  final String unit;
+  final String driver;
 
   @override
   Set<Kind> get kinds => {decisionKind, takeKind, outcomeKind};
 
   @override
   EntryToWrite get serving =>
-      (kind: servingKind, body: bytesOf('$member serves $pool'));
+      (kind: servingKind, body: bytesOf('$unit serves $driver'));
 
   @override
   RunProgramRequest? allowed(Entry entry) {
     if (entry.kind != decisionKind) return null;
     final text = utf8.decode(entry.body);
-    final prefix = 'allow $pool ';
+    final prefix = 'allow $driver ';
     if (!text.startsWith(prefix)) return null;
     return switch (programRequestFromJson(
       jsonDecode(text.substring(prefix.length)),
@@ -67,14 +68,14 @@ final class StandInEntries
 
   @override
   EntryToWrite take(TakeNonce nonce) =>
-      (kind: takeKind, body: bytesOf('$member ${nonce.hex}'));
+      (kind: takeKind, body: bytesOf('$unit ${nonce.hex}'));
 
   @override
-  ({bool byThisMember, TakeNonce nonce})? readTake(Entry entry) {
+  ({bool byThisUnit, TakeNonce nonce})? readTake(Entry entry) {
     if (entry.kind != takeKind) return null;
     return switch (utf8.decode(entry.body).split(' ')) {
       [final who, final hex] when TakeNonce.parse(hex) != null => (
-        byThisMember: who == member,
+        byThisUnit: who == unit,
         nonce: TakeNonce.parse(hex)!,
       ),
       _ => null,
@@ -121,7 +122,12 @@ void main() {
     logbook = await LogbookService.start(
       Logbook.open(Directory('${dir.path}/j')..createSync())!,
       SenderTable.parse(
-        bytesOf('$myName decision take outcome serving\nreads: $myName *\n'),
+        bytesOf(
+          '$myName decision take outcome serving\n'
+          'extends: take decision\n'
+          'extends: outcome take\n'
+          'reads: $myName *\n',
+        ),
       ),
       File('${dir.path}/w.sock'),
       readSocket: File('${dir.path}/r.sock'),
@@ -166,25 +172,25 @@ void main() {
     ExecResult.fromJson,
   );
 
-  AllowedActionTaker<RunProgramRequest, ExecResult> startTaker(
+  DriverUnitTakeLoop<RunProgramRequest, ExecResult> startTakeLoop(
     ConfirmsRunner confirmRunner,
   ) {
-    final taker = takerOfAllowedStarts(
+    final loop = takeLoopOfAllowedStarts(
       entries: StandInEntries('program-driver-suit-1'),
       subscribe: reader.subscribe,
       write: writer.write,
       runner: ProgramRunnerSocket(runnerSocket, confirmRunner: confirmRunner),
     );
-    addTearDown(taker.close);
-    unawaited(taker.run());
-    return taker;
+    addTearDown(loop.close);
+    unawaited(loop.run());
+    return loop;
   }
 
   test(
-    'the pool is served by a root entry before any start is taken',
+    'the driver is served by a root entry before any start is taken',
     () async {
       final decision = await allow(RunProgramRequest(sh, Args(['-c', 'true'])));
-      startTaker((_) async => null);
+      startTakeLoop((_) async => null);
       await chainAfter(decision, 2);
       final served = await reader
           .subscribe(kinds: {servingKind})
@@ -201,7 +207,7 @@ void main() {
   test(
     'an allowed start is taken, run once, and its outcome recorded',
     () async {
-      startTaker((_) async => null);
+      startTakeLoop((_) async => null);
       final decision = await allow(
         RunProgramRequest(sh, Args(['-c', 'echo hi; echo x >> ran'])),
       );
@@ -218,7 +224,7 @@ void main() {
   test(
     'a runner it can not confirm: taken, nothing ran, recorded so',
     () async {
-      startTaker((_) async => 'its pid is not MainPID');
+      startTakeLoop((_) async => 'its pid is not MainPID');
       final decision = await allow(
         RunProgramRequest(sh, Args(['-c', 'touch ran'])),
       );
