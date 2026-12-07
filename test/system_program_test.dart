@@ -7,6 +7,9 @@ void main() {
   test('finds each helper in a system folder', () {
     for (final program in SystemProgram.values) {
       final found = program.find();
+      // Only a systemd box has it, and only the program driver needs it: it
+      // refuses every runner without it.
+      if (program == SystemProgram.systemctl && found == null) continue;
       expect(found, isNotNull, reason: '${program.name} not found');
       expect(systemFolders, contains(found!.parent.path));
     }

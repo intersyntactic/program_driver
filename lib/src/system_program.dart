@@ -8,7 +8,8 @@ const systemFolders = ['/usr/bin', '/bin'];
 enum SystemProgram {
   stat,
   chmod,
-  id;
+  id,
+  systemctl;
 
   /// The first file named after this program in [folders], or null when
   /// none has it. Never looked for on the PATH, which would let whoever sets

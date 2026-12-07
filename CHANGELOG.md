@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0
+
+- `bin/driver.dart`, the program driver: a unit of the driver
+  `program-driver-suit-N` that takes the starts the airlock allows that
+  driver from the logbook, has the suit's runner carry each out, and
+  records its outcome after its take. It is not in `executables:` and no
+  unit starts it until the cutover. It needs `DRIVER_NAME`,
+  `INVOCATION_ID`, `PROGRAM_RUNNER_SOCKET`, `LOGBOOK_READ_SOCKET` and
+  `LOGBOOK_WRITE_SOCKET`.
+- Its suit is measured, never configured: it confirms the listener on
+  `PROGRAM_RUNNER_SOCKET` is the main process of `program-contained@suit-N`
+  or `program-open@suit-N` (`SO_PEERPIDFD`, then `MainPID`, then the pidfd
+  still alive), and reads the suit from the user the kernel names.
+  `DRIVER_NAME` and its own user are only checked against that suit's
+  driver; either naming another exits 78. Every later connection must be
+  the same suit's runner, checked the same way.
+- Its serving entry is `driver-process-serving` with the programs the
+  runner says it has installed. A take is `TakeBody(own uid, nonce)`, and
+  an outcome is the body the airlock writes for the proposal it answers.
+- Exits 75 when the runner can't be confirmed or asked for its programs at
+  start, and 78 when the logbook refuses its serving entry or its
+  subscription.
+- Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.0`,
+  is_driver_version_check `^0.4.0` and is_pool_user_vocabulary `^0.2.0`.
+
 ## 0.6.0
 
 - The socket's format is this package's own, since is_program_request_vocabulary

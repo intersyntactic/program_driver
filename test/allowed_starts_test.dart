@@ -1,95 +1,40 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_airlock_api/is_airlock_api.dart' hide ProgramDriver;
+import 'package:is_airlock_api/is_airlock_api.dart'
+    as airlock
+    show ProgramDriver;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeNonce;
+    show TakeBody;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
+import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
-import 'package:is_program_driver/src/runner_wire.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
+
+import 'decisions_for_tests.dart';
 
 final me = UserId.parse(
   int.parse(Process.runSync('id', ['-u']).stdout.toString().trim()),
 )!;
 final sh = ProgramName.parse('sh')!;
-final decisionKind = Kind.parse('decision')!;
-final takeKind = Kind.parse('take')!;
-final outcomeKind = Kind.parse('outcome')!;
-final servingKind = Kind.parse('serving')!;
+final trajectory = TrajectoryId.parse('a1' * 32)!;
+final run = UnitRun.parse('0123456789abcdef0123456789abcdef')!;
 
-Uint8List bytesOf(String s) => utf8.encode(s);
-
-/// Stand-in bodies on made-up kinds: a decision is
-/// `allow <driver> <request JSON>`, a take is `<unit> <nonce>`, an outcome
-/// is its JSON, and serving is `<unit> serves <driver>`. The real airlock kinds can't be modelled by
-/// one test user: only the airlock's user may extend a real decision chain.
-final class StandInEntries
-    implements ReadsAndWritesTakeEntries<RunProgramRequest, ExecResult> {
-  StandInEntries(this.unit, {this.driver = 'program-driver-suit-1'});
-
-  final String unit;
-  final String driver;
-
-  @override
-  Set<Kind> get kinds => {decisionKind, takeKind, outcomeKind};
-
-  @override
-  EntryToWrite get serving =>
-      (kind: servingKind, body: bytesOf('$unit serves $driver'));
-
-  @override
-  RunProgramRequest? allowed(Entry entry) {
-    if (entry.kind != decisionKind) return null;
-    final text = utf8.decode(entry.body);
-    final prefix = 'allow $driver ';
-    if (!text.startsWith(prefix)) return null;
-    return switch (programRequestFromJson(
-      jsonDecode(text.substring(prefix.length)),
-    )) {
-      final RunProgramRequest run => run,
-      ListInstalledProgramsRequest() => null,
-    };
-  }
-
-  @override
-  bool onlyReads(RunProgramRequest action) => false;
-
-  @override
-  EntryToWrite take(TakeNonce nonce) =>
-      (kind: takeKind, body: bytesOf('$unit ${nonce.hex}'));
-
-  @override
-  ({bool byThisUnit, TakeNonce nonce})? readTake(Entry entry) {
-    if (entry.kind != takeKind) return null;
-    return switch (utf8.decode(entry.body).split(' ')) {
-      [final who, final hex] when TakeNonce.parse(hex) != null => (
-        byThisUnit: who == unit,
-        nonce: TakeNonce.parse(hex)!,
-      ),
-      _ => null,
-    };
-  }
-
-  @override
-  EntryToWrite outcome(RunProgramRequest action, Outcome<ExecResult> outcome) =>
-      (
-        kind: outcomeKind,
-        body: bytesOf(jsonEncode(outcome.toJson((r) => r.toJson()))),
-      );
-}
-
+/// The take loop against a real logbook service and a real runner, every
+/// entry written as one test user: the loop's trajectory and proposal, the
+/// airlock's allow built as the airlock builds one, then the driver's
+/// serving entry, take and outcome.
 void main() {
   final myName = Process.runSync('id', ['-un']).stdout.toString().trim();
   late Directory dir;
@@ -99,9 +44,13 @@ void main() {
   late LogbookWriter writer;
   late LogbookReader reader;
 
+  /// The last entry on the trajectory's path, once it is assigned.
+  ObjectId? pathTip;
+
   setUp(() async {
     // Unix socket paths are short (about 104 bytes on macOS).
     dir = Directory('/tmp').createTempSync('as');
+    pathTip = null;
     root = Directory('${dir.path}/home')..createSync();
     runnerSocket = File('${dir.path}/run.sock');
     Link('${dir.path}/programs/sh').createSync('/bin/sh', recursive: true);
@@ -122,10 +71,10 @@ void main() {
     logbook = await LogbookService.start(
       Logbook.open(Directory('${dir.path}/j')..createSync())!,
       SenderTable.parse(
-        bytesOf(
-          '$myName decision take outcome serving\n'
-          'extends: take decision\n'
-          'extends: outcome take\n'
+        utf8.encode(
+          '$myName users-assigned-to-trajectory action-proposed-by-agent-loop '
+          'airlock-decision-on-action take outcome-of-proposed-action '
+          'driver-process-serving\n'
           'reads: $myName *\n',
         ),
       ),
@@ -141,14 +90,45 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<ObjectId> allow(RunProgramRequest start) async =>
-      switch (await writer.write(
-        decisionKind,
-        bytesOf('allow program-driver-suit-1 ${jsonEncode(start.toJson())}'),
-      )) {
-        Written(:final entry) => entry,
-        final other => throw StateError('$other'),
+  Future<ObjectId> write(Kind kind, List<int> body, {ObjectId? after}) async =>
+      switch (await writer.write(kind, body, previous: after)) {
+        Written(:final entry) || AlreadyRecorded(:final entry) => entry,
+        WriteRefused(:final why) => throw StateError('$kind refused: $why'),
+        final other => throw StateError('$kind: $other'),
       };
+
+  /// The loop's next proposal on the trajectory, to start `sh` on [args]
+  /// worn as [suit], and the airlock's decision on it: the decision's id
+  /// and the proposal's.
+  Future<({ObjectId decision, EntryId proposed})> propose(
+    Args args, {
+    Suit? suit,
+  }) async {
+    final previous = pathTip ??= await write(
+      Kind.parse('users-assigned-to-trajectory')!,
+      utf8.encode(
+        '{"trajectory":"${trajectory.hex}","mission":"${'b1' * 32}",'
+        '"loopUser":"${me.number}","suit":"5001"}',
+      ),
+    );
+    final decided = decidedStart(
+      sh,
+      args,
+      trajectory: trajectory,
+      suit: suit ?? suit1,
+      previous: previous,
+    );
+    final proposal = pathTip = await write(
+      Kind.parse(ActionProposedByAgentLoop.kind)!,
+      utf8.encode(decided.proposal),
+      after: previous,
+    );
+    expect(EntryId.parse(proposal.hex), decided.proposed);
+    return (
+      decision: await write(Kind.airlockDecisionOnAction, decided.body),
+      proposed: decided.proposed,
+    );
+  }
 
   /// The entries after [decision] on its chain once there are [length].
   Future<List<Entry>> chainAfter(ObjectId decision, int length) async {
@@ -167,19 +147,29 @@ void main() {
     }
   }
 
-  Outcome<ExecResult> outcomeOf(Entry entry) => Outcome.fromJson(
-    jsonDecode(utf8.decode(entry.body)),
-    ExecResult.fromJson,
-  );
+  ({EntryId proposed, Outcome<ExecResult> outcome}) outcomeOf(Entry entry) {
+    final read = readOutcomeOfProposedAction(utf8.decode(entry.body))!;
+    return (
+      proposed: read.proposed,
+      outcome: Outcome.fromJson(read.result, ExecResult.fromJson),
+    );
+  }
 
-  DriverUnitTakeLoop<RunProgramRequest, ExecResult> startTakeLoop(
-    ConfirmsRunner confirmRunner,
-  ) {
+  Future<DriverUnitTakeLoop<StartToTake, ExecResult>> startTakeLoop(
+    ConfirmsRunner confirmRunner, {
+    List<TakeLoopProblem>? problems,
+  }) async {
     final loop = takeLoopOfAllowedStarts(
-      entries: StandInEntries('program-driver-suit-1'),
+      entries: StartTakeEntries(
+        runner: await runnerOf(suit1, runnerSocket),
+        run: run,
+        user: me,
+        installedPrograms: [sh],
+      ),
       subscribe: reader.subscribe,
       write: writer.write,
       runner: ProgramRunnerSocket(runnerSocket, confirmRunner: confirmRunner),
+      onProblem: problems?.add ?? (p) => fail('$p'),
     );
     addTearDown(loop.close);
     unawaited(loop.run());
@@ -187,50 +177,65 @@ void main() {
   }
 
   test(
-    'the driver is served by a root entry before any start is taken',
+    'the driver is served by a root entry naming its suit\'s driver, '
+    'this run and the runner\'s programs, before any start is taken',
     () async {
-      final decision = await allow(RunProgramRequest(sh, Args(['-c', 'true'])));
-      startTakeLoop((_) async => null);
+      final (:decision, proposed: _) = await propose(Args(['-c', 'true']));
+      await startTakeLoop((_) async => null);
       await chainAfter(decision, 2);
       final served = await reader
-          .subscribe(kinds: {servingKind})
+          .subscribe(kinds: {Kind.driverProcessServing})
           .expand((s) => [if (s case final Entry entry) entry])
           .first;
       expect(served.previous, isNull);
-      expect(
-        utf8.decode(served.body),
-        'program-driver-suit-1 serves program-driver-suit-1',
-      );
+      final serving = DriverProcessServing.fromEntryBody(served.body);
+      expect(serving, isA<ProgramDriverProcessServing>());
+      serving as ProgramDriverProcessServing;
+      expect(serving.driver, airlock.ProgramDriver(suit1).name);
+      expect(serving.run, run);
+      expect(serving.installedPrograms, [sh]);
     },
   );
 
-  test(
-    'an allowed start is taken, run once, and its outcome recorded',
-    () async {
-      startTakeLoop((_) async => null);
-      final decision = await allow(
-        RunProgramRequest(sh, Args(['-c', 'echo hi; echo x >> ran'])),
-      );
-      final chain = await chainAfter(decision, 2);
-      expect(chain.map((e) => e.kind), [takeKind, outcomeKind]);
-      final exited = (outcomeOf(chain[1]) as Ran<ExecResult>).output as Exited;
-      expect(exited.exitCode, 0);
-      expect(exited.stdout, 'hi\n');
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(File('${root.path}/ran').readAsStringSync(), 'x\n');
-    },
-  );
+  test('an allowed start is taken, run once, and its outcome recorded after '
+      'its take, answering its proposal', () async {
+    await startTakeLoop((_) async => null);
+    final (:decision, :proposed) = await propose(
+      Args(['-c', 'echo hi; echo x >> ran']),
+    );
+    final chain = await chainAfter(decision, 2);
+    expect(chain.map((e) => e.kind), [Kind.take, Kind.outcomeOfProposedAction]);
+    expect(TakeBody.parse(chain[0].body)!.user, me);
+    final read = outcomeOf(chain[1]);
+    expect(read.proposed, proposed);
+    final exited = (read.outcome as Ran<ExecResult>).output as Exited;
+    expect(exited.exitCode, 0);
+    expect(exited.stdout, 'hi\n');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(File('${root.path}/ran').readAsStringSync(), 'x\n');
+  });
+
+  test('a start allowed to another suit\'s driver is never taken', () async {
+    final (:decision, proposed: _) = await propose(
+      Args(['-c', 'touch ran']),
+      suit: suit2,
+    );
+    await startTakeLoop((_) async => null);
+    // One of this driver's own, allowed after, shows the loop caught up.
+    final (decision: mine, proposed: _) = await propose(Args(['-c', 'true']));
+    await chainAfter(mine, 2);
+    expect(await reader.tip(decision), decision);
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
 
   test(
     'a runner it can not confirm: taken, nothing ran, recorded so',
     () async {
-      startTakeLoop((_) async => 'its pid is not MainPID');
-      final decision = await allow(
-        RunProgramRequest(sh, Args(['-c', 'touch ran'])),
-      );
+      await startTakeLoop((_) async => 'its pid is not MainPID');
+      final (:decision, proposed: _) = await propose(Args(['-c', 'touch ran']));
       final chain = await chainAfter(decision, 2);
       expect(
-        (outcomeOf(chain[1]) as NothingRan).why,
+        (outcomeOf(chain[1]).outcome as NothingRan).why,
         contains('not the runner'),
       );
       expect(File('${root.path}/ran').existsSync(), isFalse);

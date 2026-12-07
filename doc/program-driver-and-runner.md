@@ -84,7 +84,31 @@ the driver:
    alive. A pid can be reused, but a pidfd can't: if the listener died
    before `MainPID` was read, step 3's liveness check sees it dead;
 4. may also require the runner's release slice to match its own, since the
-   two always ship together.
+   two always ship together. Not built: is_driver_version_check 0.4.0
+   reads only `system.slice` versions, and the runner units are templates
+   under `intersyntactic.slice`.
+
+### Which suit the driver serves
+
+The driver never reads its suit from configuration. At start it connects
+to `PROGRAM_RUNNER_SOCKET`, reads the listener's user from the kernel
+(`SO_PEERCRED`), takes the suit from that user's name, and confirms the
+listener is the main process of that suit's runner unit, as above. Its
+driver is that suit's `programDriverOf`. `DRIVER_NAME` and the driver's
+own user are then checked against it, and either one naming another
+driver exits 78. Every later connection must be the same suit's runner.
+
+So a unit given another suit's driver name can't run that suit's starts
+as its own suit: it refuses to start. A unit pointed at another suit's
+socket would serve that suit consistently. But its own user would fail
+the check, and its user isn't in that suit's group, so it can't reach
+that socket at all. After logbook step B part 3, the logbook also refuses
+a take whose writer isn't a user of the allow's driver
+(`not-a-user-of-the-driver`). The driver's own check stays the first
+line of defence.
+
+The runner not yet listening, or not confirmed, at start exits 75, so
+systemd's restart policy can try again once the runner is up.
 
 The pid read and the liveness check come from is_driver_release_check,
 not a copy here. That is where getting them right was hard: an unreadable
@@ -161,21 +185,16 @@ channel, and the logbook is not that channel.
 
 ## The installed list
 
-The runner answers a `list` request, and the airlock has a client for it
-(`ProgramDriverSocket.installedPrograms`). But nothing calls that client:
-airlock-60 found no caller in the airlock (5 Dec), and a search of every
-intersyntactic repo finds none either. So the driver carries no list for
-now.
-
-One reader is planned: trajectory_runner's task 74, a check at a trajectory's
-start against the installed programs, waiting on Nick. It can't dial the
-runner, which answers only the driver. When it is built, the list goes in the driver's pool-liveness entry
-(`program-driver-serving`, following file_driver's pattern in fold "§4,
-the fast 'no driver' answer comes back"). airlock-60 and tool-7a have
-agreed to that shape. The driver would write it once, as it starts, after
-asking the runner over the same checked socket. The list can't go stale:
-the runner reads its programs folder once, at its own start, and the
-folder changes only with a release, which restarts both processes.
+The driver's serving entry (`driver-process-serving`, is_airlock_api's
+`ProgramDriverProcessServing`) carries the programs the runner has
+installed, which is_airlock_api 0.34.0 requires of a program driver. The
+driver asks the runner once, as it starts, over the same checked socket,
+and a runner that doesn't answer exits it 75. The reader planned is
+trajectory_runner's task 74, a check at a trajectory's start against the
+installed programs; it can't dial the runner, which answers only the
+driver. The list can't go stale: the runner reads its programs folder
+once, at its own start, and the folder changes only with a release,
+which restarts both processes.
 
 ## Lifecycle
 
