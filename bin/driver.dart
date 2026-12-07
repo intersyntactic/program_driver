@@ -2,14 +2,16 @@
 /// which takes the starts the airlock allows that driver from the logbook,
 /// has the suit's program runner carry each out, and records its outcome.
 ///
-///     DRIVER_NAME=program-driver-suit-3 \
+///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
+///       DRIVER_NAME=program-driver-suit-3 \
 ///       PROGRAM_RUNNER_SOCKET=/run/program/suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
 ///       dart run bin/driver.dart
 ///
 /// It runs as the user `program-driver-suit-N`, never as the suit, and
-/// never runs a program itself. It needs systemd's `INVOCATION_ID`.
+/// never runs a program itself. `INVOCATION_ID` is systemd's, set for
+/// every unit it starts.
 ///
 /// Its suit is the runner's: it connects to `PROGRAM_RUNNER_SOCKET`,
 /// confirms the listener is the main process of the suit's runner unit,
@@ -22,9 +24,11 @@
 /// logbook refuses its serving entry or its subscription: a restart would
 /// not change any of them. Exits 75 when the runner can't be reached,
 /// confirmed or asked for its programs within 30 seconds, as while the
-/// runner is still starting, or when the take loop stops on an error. On
-/// SIGTERM or SIGINT it lets the
-/// starts already running finish and records their outcomes, then exits.
+/// runner is still starting, or when the take loop stops on an error.
+///
+/// A SIGTERM or SIGINT during start-up ends it at once, since nothing is
+/// running yet. Once it is taking, it lets the starts already running
+/// finish and records their outcomes, then exits.
 library;
 
 import 'dart:async';
@@ -45,9 +49,6 @@ import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
     show UserId;
 
 Future<void> main() async {
-  // Watched before anything else, so a stop during start-up is caught
-  // rather than killing the process before it can close.
-  final stop = _stopSignal();
   final env = Platform.environment;
   final named = env['DRIVER_NAME'] ?? _fail('DRIVER_NAME is not set');
   final run =
@@ -107,7 +108,9 @@ Future<void> main() async {
     'taking starts allowed to ${entries.driver} from the logbook as uid '
     '$number, run ${run.id}, through the runner on $runnerSocket',
   );
-  unawaited(stop.then((_) => loop.close()));
+  // Watched only from here: before the loop exists nothing is running, so a
+  // stop during start-up takes the default action and ends the process.
+  unawaited(_stopSignal().then((_) => loop.close()));
   try {
     await loop.run();
   } on ServingRefused catch (e) {
@@ -126,24 +129,24 @@ Future<void> main() async {
 
 /// The runner on [socket], confirmed by [check].
 Future<RunnerConfirmed> _measureRunner(File socket, RunnerCheck check) async {
+  // A machine that can never confirm a runner is a configuration a restart
+  // won't change, whether or not a runner is listening yet.
+  if (!Pidfd.isSupported) {
+    _fail('this machine can not read a peer\'s pidfd (Linux 6.5 or later)');
+  }
+  if (SystemProgram.systemctl.find() == null) {
+    _fail(SystemProgram.systemctl.missing);
+  }
   final Socket connection;
   try {
     connection = await Socket.connect(
       InternetAddress(socket.path, type: InternetAddressType.unix),
       0,
-    );
+    ).timeout(const Duration(seconds: 30));
   } on SocketException catch (e) {
     _unavailable('the runner on ${socket.path}: ${e.message}');
-  }
-  // A machine that can never confirm a runner is a configuration a restart
-  // won't change.
-  if (!Pidfd.isSupported) {
-    connection.destroy();
-    _fail('this machine can not read a peer\'s pidfd (Linux 6.5 or later)');
-  }
-  if (SystemProgram.systemctl.find() == null) {
-    connection.destroy();
-    _fail(SystemProgram.systemctl.missing);
+  } on TimeoutException {
+    _unavailable('the runner on ${socket.path} did not answer in 30s');
   }
   try {
     return switch (await check.measure(connection)) {

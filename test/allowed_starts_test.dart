@@ -19,6 +19,7 @@ import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
+import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
@@ -214,6 +215,30 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(File('${root.path}/ran').readAsStringSync(), 'x\n');
   });
+
+  test(
+    'a start runs with the stdin and in the folder its allow holds',
+    () async {
+      Directory('${root.path}/sub').createSync();
+      await startTakeLoop((_) async => null);
+      final (:decision, proposed: _) = await propose(
+        Args(
+          ['-c', 'cat > got; pwd'],
+          stdin: 'from the allow',
+          inFolder: RelativePath('sub'),
+        ),
+      );
+      final chain = await chainAfter(decision, 2);
+      final exited =
+          (outcomeOf(chain[1]).outcome as Ran<ExecResult>).output as Exited;
+      expect(exited.exitCode, 0);
+      expect(
+        File(exited.stdout.trim()).resolveSymbolicLinksSync(),
+        Directory('${root.path}/sub').resolveSymbolicLinksSync(),
+      );
+      expect(File('${root.path}/sub/got').readAsStringSync(), 'from the allow');
+    },
+  );
 
   test('a start allowed to another suit\'s driver is never taken', () async {
     final (:decision, proposed: _) = await propose(

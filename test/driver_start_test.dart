@@ -51,10 +51,20 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('exits 75 when no runner listens', () async {
+  /// What the driver exits with on this machine when it can't confirm
+  /// [otherwise]'s runner: 78 here if this machine can never confirm one.
+  (int, String) exitHere((int, String) otherwise) => !Pidfd.isSupported
+      ? (78, 'pidfd')
+      : SystemProgram.systemctl.find() == null
+      ? (78, 'no systemctl')
+      : otherwise;
+
+  test('no runner listening: exits 78 on a machine that can never confirm '
+      'one, and 75 on one that can', () async {
     final r = await startDriver(configured);
-    expect(r.code, 75);
-    expect(r.stderr, contains('the runner on ${dir.path}/run.sock'));
+    final (code, why) = exitHere((75, 'the runner on ${dir.path}/run.sock'));
+    expect(r.code, code);
+    expect(r.stderr, contains(why));
   }, timeout: const Timeout(Duration(minutes: 1)));
 
   test('a listener that is not a runner: exits 78 on a machine that can '
@@ -67,11 +77,7 @@ void main() {
     listener.listen((s) => s.destroy());
     final r = await startDriver(configured);
     // This test's listener runs as the test's own user, which is no suit.
-    final (code, why) = !Pidfd.isSupported
-        ? (78, 'pidfd')
-        : SystemProgram.systemctl.find() == null
-        ? (78, 'no systemctl')
-        : (75, 'not confirmed as a runner');
+    final (code, why) = exitHere((75, 'not confirmed as a runner'));
     expect(r.code, code);
     expect(r.stderr, contains(why));
   }, timeout: const Timeout(Duration(minutes: 1)));
