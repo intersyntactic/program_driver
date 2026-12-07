@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:is_airlock_api/is_airlock_api.dart'
@@ -203,14 +204,40 @@ Future<String?> checkPeerProcessByPidfd(
   }
 }
 
+/// How long a helper the check runs (`id`, `systemctl`) may take before it
+/// is killed and its read counts as not made.
+const helperLimit = Duration(seconds: 10);
+
+/// What [program] printed on stdout when it exited 0 within [limit]; null
+/// when it failed, or ran past [limit] and was killed.
+Future<String?> stdoutOf(
+  File program,
+  List<String> args, {
+  Duration limit = helperLimit,
+}) async {
+  final Process process;
+  try {
+    process = await Process.start(program.path, args);
+  } on ProcessException {
+    return null;
+  }
+  final stdout = process.stdout.transform(systemEncoding.decoder).join();
+  unawaited(process.stderr.drain<void>());
+  try {
+    final code = await process.exitCode.timeout(limit);
+    return code == 0 ? await stdout : null;
+  } on TimeoutException {
+    process.kill(ProcessSignal.sigkill);
+    return null;
+  }
+}
+
 /// [NamesUser] by the system's `id`.
 Future<String?> nameUserWithId(UserId user) async {
   final id = SystemProgram.id.find();
   if (id == null) return null;
-  final r = await Process.run(id.path, ['-nu', '${user.number}']);
-  if (r.exitCode != 0) return null;
-  final name = '${r.stdout}'.trim();
-  return name.isEmpty ? null : name;
+  final name = (await stdoutOf(id, ['-nu', '${user.number}']))?.trim();
+  return name == null || name.isEmpty ? null : name;
 }
 
 /// [ReadsMainPid] by the system's `systemctl show`, asked about one unit at
@@ -218,14 +245,13 @@ Future<String?> nameUserWithId(UserId user) async {
 Future<int?> readMainPidWithSystemctl(RunnerUnit unit) async {
   final systemctl = SystemProgram.systemctl.find();
   if (systemctl == null) return null;
-  final r = await Process.run(systemctl.path, [
+  final stdout = await stdoutOf(systemctl, [
     'show',
     '--property=MainPID',
     '--value',
     unit.name,
   ]);
-  if (r.exitCode != 0) return null;
-  return mainPidFromSystemctl('${r.stdout}');
+  return stdout == null ? null : mainPidFromSystemctl(stdout);
 }
 
 /// The `MainPID` in [stdout], what `systemctl show --property=MainPID

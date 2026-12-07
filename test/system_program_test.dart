@@ -21,6 +21,16 @@ void main() {
     expect(SystemProgram.stat.find(folders: [empty.path]), isNull);
   });
 
+  test('finds systemctl by its own name, on a box without one too', () {
+    final folder = Directory.systemTemp.createTempSync('sys');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/systemctl').writeAsStringSync('');
+    expect(
+      SystemProgram.systemctl.find(folders: [folder.path])!.path,
+      '${folder.path}/systemctl',
+    );
+  });
+
   test('takes the first folder that has it', () {
     final first = Directory.systemTemp.createTempSync('sys');
     addTearDown(() => first.deleteSync(recursive: true));

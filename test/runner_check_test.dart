@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:is_driver_version_check/is_driver_version_check.dart'
+    show PeerPidfdOpened, PeerPidfdUnreadable, PeerPidfdUnsupported, Pidfd;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
@@ -170,14 +172,25 @@ void main() {
     });
   });
 
-  test('checkPeerProcessByPidfd hands the check this process\'s own pid on '
-      'Linux, and refuses where a pidfd can not be read', () async {
+  /// Whether this kernel hands out a peer's pidfd: Linux 6.5 or later.
+  bool peerPidfdReadable() {
+    switch (Pidfd.ofSocket(connection)) {
+      case PeerPidfdOpened(:final pidfd):
+        pidfd.close();
+        return true;
+      case PeerPidfdUnsupported() || PeerPidfdUnreadable():
+        return false;
+    }
+  }
+
+  test('checkPeerProcessByPidfd hands the check this process\'s own pid '
+      'where a peer\'s pidfd can be read, and refuses elsewhere', () async {
     int? handed;
     final why = await checkPeerProcessByPidfd(connection, (pid) async {
       handed = pid;
       return null;
     });
-    if (Platform.isLinux) {
+    if (peerPidfdReadable()) {
       expect(why, isNull);
       expect(handed, pid);
     } else {
@@ -191,7 +204,23 @@ void main() {
       connection,
       (_) async => 'not MainPID',
     );
-    expect(why, Platform.isLinux ? 'not MainPID' : contains('can not read'));
+    expect(why, peerPidfdReadable() ? 'not MainPID' : contains('can not read'));
+  });
+
+  test('stdoutOf kills a helper that runs past its limit', () async {
+    final started = DateTime.now();
+    expect(
+      await stdoutOf(File('/bin/sleep'), [
+        '5',
+      ], limit: const Duration(milliseconds: 200)),
+      isNull,
+    );
+    expect(
+      DateTime.now().difference(started),
+      lessThan(const Duration(seconds: 3)),
+    );
+    expect(await stdoutOf(File('/bin/echo'), ['hi']), 'hi\n');
+    expect(await stdoutOf(File('/bin/sh'), ['-c', 'exit 3']), isNull);
   });
 
   test('mainPidFromSystemctl reads one unit\'s answer, and refuses an answer '
