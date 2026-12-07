@@ -8,7 +8,7 @@ import 'package:is_airlock_api/is_airlock_api.dart'
     show ProgramDriver;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody;
+    show TakeBody, TakeNonce;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
@@ -225,6 +225,26 @@ void main() {
     final (decision: mine, proposed: _) = await propose(Args(['-c', 'true']));
     await chainAfter(mine, 2);
     expect(await reader.tip(decision), decision);
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
+
+  test('a start an earlier process took and never finished is recorded as '
+      'perhaps run, and never run again', () async {
+    final (:decision, :proposed) = await propose(Args(['-c', 'touch ran']));
+    final earlier = await write(
+      Kind.take,
+      TakeBody(me, TakeNonce.generate()).encode(),
+      after: decision,
+    );
+    await startTakeLoop((_) async => null);
+    final chain = await chainAfter(decision, 2);
+    expect(chain[0].id, earlier);
+    expect(chain[1].previous, earlier);
+    final read = outcomeOf(chain[1]);
+    expect(read.proposed, proposed);
+    expect(read.outcome, isA<StoppedPartway<ExecResult>>());
+    expect((read.outcome as StoppedPartway<ExecResult>).done, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(File('${root.path}/ran').existsSync(), isFalse);
   });
 

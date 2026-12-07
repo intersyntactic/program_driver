@@ -30,9 +30,32 @@ typedef ChecksPeerProcess = Future<String?> Function(
 /// The name of the user [user] names on this machine; null when none does.
 typedef NamesUser = Future<String?> Function(UserId user);
 
-/// The `MainPID` of each of [units], in order, 0 for a unit with none; null
-/// when they could not be read.
-typedef ReadsMainPids = Future<List<int>?> Function(List<String> units);
+/// The `MainPID` of [unit], 0 when it has none; null when it could not be
+/// read.
+typedef ReadsMainPid = Future<int?> Function(RunnerUnit unit);
+
+/// How a suit is worn, which picks the one of its two runner units that
+/// runs: with the network closed, or open.
+enum SuitWorn { contained, open }
+
+/// One of a suit's two runner units, as systemd names it. Made only from a
+/// suit, so no other unit's name can reach `systemctl`.
+final class RunnerUnit {
+  const RunnerUnit._(this.suit, this.worn);
+
+  final Suit suit;
+  final SuitWorn worn;
+
+  /// Both of [suit]'s runner units; exactly one runs while it is worn.
+  static List<RunnerUnit> of(Suit suit) => [
+    for (final worn in SuitWorn.values) RunnerUnit._(suit, worn),
+  ];
+
+  String get name => 'program-${worn.name}@${suit.name}.service';
+
+  @override
+  String toString() => name;
+}
 
 /// What [RunnerCheck.measure] found on a connection to the runner's socket.
 sealed class RunnerMeasurement {
@@ -87,20 +110,13 @@ final class RunnerCheck {
     SocketUserReader? userReader,
     this.checkPeerProcess = checkPeerProcessByPidfd,
     this.nameUser = nameUserWithId,
-    this.readMainPids = readMainPidsWithSystemctl,
+    this.readMainPid = readMainPidWithSystemctl,
   }) : userReader = userReader ?? SocketUserReader();
 
   final SocketUserReader userReader;
   final ChecksPeerProcess checkPeerProcess;
   final NamesUser nameUser;
-  final ReadsMainPids readMainPids;
-
-  /// The two units a suit's runner runs as, one at a time: the suit worn
-  /// with the network closed, or open.
-  static List<String> runnerUnitsOf(Suit suit) => [
-    'program-contained@${suit.name}.service',
-    'program-open@${suit.name}.service',
-  ];
+  final ReadsMainPid readMainPid;
 
   /// The suit the listener on [connection] runs as, once it is confirmed as
   /// that suit's runner unit's main process.
@@ -116,16 +132,14 @@ final class RunnerCheck {
     if (name == null) return RunnerNotConfirmed('uid $user names no user');
     final suit = Suit.parse(name);
     if (suit == null) return RunnerNotConfirmed('it runs as $name, no suit');
-    final units = runnerUnitsOf(suit);
+    final units = RunnerUnit.of(suit);
     final why = await checkPeerProcess(connection, (pid) async {
-      final mainPids = await readMainPids(units);
-      if (mainPids == null || mainPids.length != units.length) {
-        return 'the MainPID of ${units.join(' and ')} could not be read';
+      final running = <int>[];
+      for (final unit in units) {
+        final mainPid = await readMainPid(unit);
+        if (mainPid == null) return 'the MainPID of $unit could not be read';
+        if (mainPid > 0) running.add(mainPid);
       }
-      final running = [
-        for (final p in mainPids)
-          if (p > 0) p,
-      ];
       if (running.length != 1) {
         return '${running.length} of ${units.join(' and ')} have a main '
             'process, not one';
@@ -199,21 +213,29 @@ Future<String?> nameUserWithId(UserId user) async {
   return name.isEmpty ? null : name;
 }
 
-/// [ReadsMainPids] by the system's `systemctl show`, one line per unit.
-Future<List<int>?> readMainPidsWithSystemctl(List<String> units) async {
+/// [ReadsMainPid] by the system's `systemctl show`, asked about one unit at
+/// a time: asked about several, it puts an empty line between them.
+Future<int?> readMainPidWithSystemctl(RunnerUnit unit) async {
   final systemctl = SystemProgram.systemctl.find();
   if (systemctl == null) return null;
   final r = await Process.run(systemctl.path, [
     'show',
     '--property=MainPID',
     '--value',
-    ...units,
+    unit.name,
   ]);
   if (r.exitCode != 0) return null;
-  final lines = '${r.stdout}'.trim().split('\n');
-  final pids = [for (final line in lines) int.tryParse(line.trim())];
-  if (pids.length != units.length || pids.any((p) => p == null || p < 0)) {
-    return null;
-  }
-  return [for (final p in pids) p!];
+  return mainPidFromSystemctl('${r.stdout}');
 }
+
+/// The `MainPID` in [stdout], what `systemctl show --property=MainPID
+/// --value` prints for one unit: a number alone on its line. Null for
+/// anything else, an answer about several units included.
+int? mainPidFromSystemctl(String stdout) {
+  final value = stdout.endsWith('\n')
+      ? stdout.substring(0, stdout.length - 1)
+      : stdout;
+  return _digits.hasMatch(value) ? int.parse(value) : null;
+}
+
+final _digits = RegExp(r'^[0-9]{1,10}$');

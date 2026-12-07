@@ -19,9 +19,13 @@
 - Its serving entry is `driver-process-serving` with the programs the
   runner says it has installed. A take is `TakeBody(own uid, nonce)`, and
   an outcome is the body the airlock writes for the proposal it answers.
-- Exits 75 when the runner can't be confirmed or asked for its programs at
-  start, and 78 when the logbook refuses its serving entry or its
-  subscription.
+- Exits 75 when the runner can't be reached, confirmed, or asked for its
+  programs within 30 seconds at start, or when the take loop stops on an
+  error. Exits 78 on a machine that can never confirm a runner (no peer
+  pidfd, no `systemctl`), and when the logbook refuses its serving entry
+  or its subscription.
+- `MainPID` is read with one `systemctl show` per unit: asked about
+  several, systemd separates them with an empty line.
 - Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.0`,
   is_driver_version_check `^0.4.0` and is_pool_user_vocabulary `^0.2.0`.
 

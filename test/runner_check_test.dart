@@ -39,20 +39,21 @@ void main() {
   group('measure', () {
     test('names the suit the listener runs as, once it is the main process '
         'of one of that suit\'s runner units', () async {
-      final asked = <List<String>>[];
+      final asked = <String>[];
       final m = await measure(
         RunnerCheck(
           nameUser: (_) async => 'suit-1',
           checkPeerProcess: (_, check) => check(7),
-          readMainPids: (units) async {
-            asked.add(units);
-            return [0, 7];
+          readMainPid: (unit) async {
+            asked.add(unit.name);
+            return unit.worn == SuitWorn.open ? 7 : 0;
           },
         ),
       );
       expect((m as RunnerConfirmed).suit, suit1);
       expect(asked, [
-        ['program-contained@suit-1.service', 'program-open@suit-1.service'],
+        'program-contained@suit-1.service',
+        'program-open@suit-1.service',
       ]);
     });
 
@@ -86,7 +87,8 @@ void main() {
             RunnerCheck(
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, check) => check(7),
-              readMainPids: (_) async => null,
+              readMainPid: (unit) async =>
+                  unit.worn == SuitWorn.open ? null : 7,
             ),
           ),
         ),
@@ -101,7 +103,7 @@ void main() {
             RunnerCheck(
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, _) async => 'it ended during the check',
-              readMainPids: (_) async => [7, 0],
+              readMainPid: (_) async => 7,
             ),
           ),
         ),
@@ -117,7 +119,7 @@ void main() {
               RunnerCheck(
                 nameUser: (_) async => name,
                 checkPeerProcess: (_, check) => check(7),
-                readMainPids: (_) async => [7, 0],
+                readMainPid: (_) async => 7,
               ),
             ),
           ),
@@ -190,6 +192,31 @@ void main() {
       (_) async => 'not MainPID',
     );
     expect(why, Platform.isLinux ? 'not MainPID' : contains('can not read'));
+  });
+
+  test('mainPidFromSystemctl reads one unit\'s answer, and refuses an answer '
+      'about several, which systemctl separates with an empty line', () {
+    expect(mainPidFromSystemctl('1234\n'), 1234);
+    expect(mainPidFromSystemctl('0\n'), 0);
+    for (final refused in [
+      '1234\n\n0\n',
+      '1234\n0\n',
+      '',
+      '\n',
+      '-1\n',
+      'MainPID=1234\n',
+      ' 1234\n',
+      '12345678901\n',
+    ]) {
+      expect(mainPidFromSystemctl(refused), isNull, reason: refused);
+    }
+  });
+
+  test('RunnerUnit names both of a suit\'s runner units', () {
+    expect(
+      [for (final u in RunnerUnit.of(suit2)) u.name],
+      ['program-contained@suit-2.service', 'program-open@suit-2.service'],
+    );
   });
 
   test('nameUserWithId names this process\'s own user', () async {

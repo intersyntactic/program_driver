@@ -120,7 +120,17 @@ void main() {
       byThisUnit: false,
       nonce: nonce,
     ));
-    expect(entries.readTake(entryOf(Kind.take, utf8.encode('x'))), isNull);
+    expect(
+      entries.readTake(entryOf(Kind.airlockDecisionOnAction, other)),
+      isNull,
+    );
+  });
+
+  test('a take that can not be read throws, so the loop reports it', () {
+    expect(
+      () => entries.readTake(entryOf(Kind.take, utf8.encode('x'))),
+      throwsFormatException,
+    );
   });
 
   test('the driver is built from the runner\'s suit', () {

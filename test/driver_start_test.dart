@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:is_driver_version_check/is_driver_version_check.dart'
+    show Pidfd;
+import 'package:is_program_driver/src/system_program.dart';
 import 'package:test/test.dart';
 
 /// `bin/driver.dart` run with [environment] and nothing else: its exit
@@ -48,13 +51,14 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('exits 75 when no runner listens, before it writes anything', () async {
+  test('exits 75 when no runner listens', () async {
     final r = await startDriver(configured);
     expect(r.code, 75);
     expect(r.stderr, contains('the runner on ${dir.path}/run.sock'));
   }, timeout: const Timeout(Duration(minutes: 1)));
 
-  test('exits 75 when the listener is not confirmed as a runner', () async {
+  test('a listener that is not a runner: exits 78 on a machine that can '
+      'never confirm one, and 75 on one that can', () async {
     final listener = await ServerSocket.bind(
       InternetAddress('${dir.path}/run.sock', type: InternetAddressType.unix),
       0,
@@ -62,7 +66,13 @@ void main() {
     addTearDown(listener.close);
     listener.listen((s) => s.destroy());
     final r = await startDriver(configured);
-    expect(r.code, 75);
-    expect(r.stderr, contains('not confirmed as a runner'));
+    // This test's listener runs as the test's own user, which is no suit.
+    final (code, why) = !Pidfd.isSupported
+        ? (78, 'pidfd')
+        : SystemProgram.systemctl.find() == null
+        ? (78, 'no systemctl')
+        : (75, 'not confirmed as a runner');
+    expect(r.code, code);
+    expect(r.stderr, contains(why));
   }, timeout: const Timeout(Duration(minutes: 1)));
 }

@@ -102,11 +102,14 @@ final class StartTakeEntries
   EntryToWrite take(TakeNonce nonce) =>
       (kind: Kind.take, body: TakeBody(user, nonce).encode());
 
+  /// A [FormatException] for a take whose body can't be read, so the loop
+  /// reports it rather than reading it as no take.
   @override
   ({bool byThisUnit, TakeNonce nonce})? readTake(Entry entry) {
     if (entry.kind != Kind.take) return null;
-    final take = TakeBody.parse(entry.body);
-    if (take == null) return null;
+    final take =
+        TakeBody.parse(entry.body) ??
+        (throw FormatException('take ${entry.id.hex}: not a take body'));
     return (byThisUnit: take.user == user, nonce: take.nonce);
   }
 

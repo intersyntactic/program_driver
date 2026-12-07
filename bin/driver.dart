@@ -17,10 +17,13 @@
 /// driver's own user are only checked against that suit's driver: either
 /// one naming another exits 78.
 ///
-/// Exits 78 when it cannot start as configured, or when the logbook refuses
-/// its serving entry or its subscription, which a restart would not change.
-/// Exits 75 when the runner can't be confirmed or asked for its programs,
-/// as while the runner is still starting. On SIGTERM or SIGINT it lets the
+/// Exits 78 when it cannot start as configured, on a machine that can never
+/// confirm a runner (no pidfd of a peer, no `systemctl`), or when the
+/// logbook refuses its serving entry or its subscription: a restart would
+/// not change any of them. Exits 75 when the runner can't be reached,
+/// confirmed or asked for its programs within 30 seconds, as while the
+/// runner is still starting, or when the take loop stops on an error. On
+/// SIGTERM or SIGINT it lets the
 /// starts already running finish and records their outcomes, then exits.
 library;
 
@@ -30,6 +33,8 @@ import 'dart:io';
 import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
     show ServingRefused;
+import 'package:is_driver_version_check/is_driver_version_check.dart'
+    show Pidfd;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
@@ -76,9 +81,13 @@ Future<void> main() async {
   );
   final Set<ProgramName> installed;
   try {
-    installed = await runnerSocketChecked.installedPrograms();
+    installed = await runnerSocketChecked.installedPrograms().timeout(
+      const Duration(seconds: 30),
+    );
   } on InstalledProgramsUnknown catch (e) {
     _unavailable('$e');
+  } on TimeoutException {
+    _unavailable('the runner did not say which programs it runs in 30s');
   }
   final entries = StartTakeEntries(
     runner: runner,
@@ -98,17 +107,20 @@ Future<void> main() async {
     'taking starts allowed to ${entries.driver} from the logbook as uid '
     '$number, run ${run.id}, through the runner on $runnerSocket',
   );
-  // close() waits for the starts already running and their outcomes. run()
-  // can return before that, so the exit waits on close(), not on run().
-  final stopped = stop.then((_) => loop.close());
+  unawaited(stop.then((_) => loop.close()));
   try {
     await loop.run();
   } on ServingRefused catch (e) {
     _fail('$e');
   } on ReadRefused catch (e) {
     _fail('the logbook refused its subscription: ${e.why}');
+  } on Exception catch (e) {
+    await loop.close();
+    _unavailable('the take loop stopped: $e');
   }
-  await stopped;
+  // However run() ended, close() waits for the starts already running and
+  // their outcomes before the process exits.
+  await loop.close();
   exit(0);
 }
 
@@ -122,6 +134,16 @@ Future<RunnerConfirmed> _measureRunner(File socket, RunnerCheck check) async {
     );
   } on SocketException catch (e) {
     _unavailable('the runner on ${socket.path}: ${e.message}');
+  }
+  // A machine that can never confirm a runner is a configuration a restart
+  // won't change.
+  if (!Pidfd.isSupported) {
+    connection.destroy();
+    _fail('this machine can not read a peer\'s pidfd (Linux 6.5 or later)');
+  }
+  if (SystemProgram.systemctl.find() == null) {
+    connection.destroy();
+    _fail(SystemProgram.systemctl.missing);
   }
   try {
     return switch (await check.measure(connection)) {

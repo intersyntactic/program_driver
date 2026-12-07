@@ -60,12 +60,13 @@ final suit2 = Suit.parse('suit-2')!;
 
 /// A [RunnerCheck] that names [suit] for any user and finds the listener
 /// is the main process of [suit]'s runner unit, for a test whose runner is
-/// its own process: the kernel's reads are a box's, not a test's.
+/// its own process: the kernel's reads are a box's, not a test's. Its
+/// listener is pid 7; [mainPids] are the units' `MainPID`s, contained first.
 RunnerCheck runnerCheckNaming(Suit suit, {List<int> mainPids = const [7, 0]}) =>
     RunnerCheck(
       nameUser: (_) async => suit.name,
       checkPeerProcess: (_, check) => check(7),
-      readMainPids: (_) async => mainPids,
+      readMainPid: (unit) async => mainPids[unit.worn.index],
     );
 
 /// [suit]'s runner, as [RunnerCheck.measure] confirms one on a connection
