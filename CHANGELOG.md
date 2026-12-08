@@ -2,14 +2,14 @@
 
 ## 0.8.0
 
-Released only after the cutover: the cutover itself ships 0.7.0, on the
+Released only after the cutover: the cutover itself ships 0.7.1, on the
 checked_json ^0.5 generation.
 
 - **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.37.0,
   is_driver_unit_take_loop ^0.3.0, is_logbook_client ^0.12.0,
   is_outcome_vocabulary ^0.3.0, is_program_request_vocabulary ^0.4.0 and
-  is_logbook_format ^0.5.2, and now is_shapes ^0.8.0 directly, since is_airlock_api re-exports
-  nothing.
+  is_logbook_format ^0.5.2, and now is_shapes ^0.8.0 directly, since
+  is_airlock_api re-exports nothing.
 - **Breaking, wire:** the runner's socket writes a `StoppedPartway` whose
   finished steps aren't known with no `done` key, where it wrote
   `"done": null`. Its reader refuses a `done` written as null. Both ends
@@ -21,6 +21,13 @@ checked_json ^0.5 generation.
 - Outcomes in the logbook are is_outcome_vocabulary 0.3.0's too. This
   driver writes outcomes and the airlock reads them, so this release
   deploys before an airlock on the 0.3 reader.
+
+## 0.7.1
+
+- The lock holds is_model_vocabulary 0.6.0 and is_web_address_vocabulary
+  0.2.0, the cutover's versions, where 0.7.0's held 0.6.1 and 0.2.1. Both
+  come in through other packages and this one reads neither. No range in
+  the pubspec changed.
 
 ## 0.7.0
 
@@ -48,8 +55,13 @@ checked_json ^0.5 generation.
   or its subscription.
 - `MainPID` is read with one `systemctl show` per unit: asked about
   several, systemd separates them with an empty line.
-- Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.0`,
-  is_driver_version_check `^0.4.0` and is_pool_user_vocabulary `^0.2.0`.
+- A take or outcome refused `taking-driver-process-alive` is sent again
+  after a wait (is_driver_unit_take_loop `^0.2.1`). A refusal the logbook
+  gives as final, such as `take-user-not-sender`, is read as one and not
+  retried (is_logbook_format `^0.5.2`).
+- Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.2`,
+  is_driver_unit_take_loop `^0.2.1`, is_driver_version_check `^0.4.0` and
+  is_pool_user_vocabulary `^0.2.0`.
 
 ## 0.6.0
 
