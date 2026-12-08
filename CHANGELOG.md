@@ -5,7 +5,7 @@
 Released only after the cutover: the cutover itself ships 0.7.0, on the
 checked_json ^0.5 generation.
 
-- **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.35.0,
+- **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.36.0,
   is_driver_unit_take_loop ^0.3.0, is_logbook_client ^0.12.0,
   is_outcome_vocabulary ^0.3.0 and is_program_request_vocabulary ^0.4.0,
   and now is_shapes ^0.8.0 directly, since is_airlock_api re-exports
