@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- The lock holds is_model_vocabulary 0.6.0 and is_web_address_vocabulary
+  0.2.0, the cutover's versions, where 0.7.0's held 0.6.1 and 0.2.1. Both
+  come in through other packages and this one reads neither. No range in
+  the pubspec changed.
+
 ## 0.7.0
 
 - `bin/driver.dart`, the program driver: a unit of the driver
