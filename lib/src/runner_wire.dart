@@ -116,7 +116,7 @@ Set<ProgramName> programNamesFromJson(JsonValue json) {
   for (final item in json.asList()) {
     final name = ProgramName.fromJson(item);
     if (!names.add(name)) {
-      throw FormatException('$name is listed twice');
+      throw JsonFieldException.at(item.path, 'a program not listed before');
     }
   }
   return names;

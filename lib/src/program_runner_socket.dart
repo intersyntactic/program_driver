@@ -41,13 +41,11 @@ final class ProgramRunnerSocket
       case _NotConfirmed(:final why):
         return NothingRan('program runner: $why');
     }
-    String? lastLine;
     try {
       s.add(utf8.encode(jsonEncode(RunProgramRequest(program, args).toJson())));
       await s.close();
       await for (final line
           in utf8.decoder.bind(s).transform(const LineSplitter())) {
-        lastLine = line;
         switch (RunnerReply.fromJson(JsonValue.decode(line))) {
           case Reported(:final printed):
             report(printed);
@@ -62,8 +60,10 @@ final class ProgramRunnerSocket
     } on SocketException catch (e) {
       return StoppedPartway(why: 'program runner: ${e.message}', done: null);
     } on FormatException catch (e) {
+      // The refusal names where the line went wrong, never the line: a
+      // program's output rides in it, and this outcome goes to the logbook.
       return StoppedPartway(
-        why: 'program runner: unreadable answer: ${e.message}: $lastLine',
+        why: 'program runner: unreadable answer: ${e.message}',
         done: null,
       );
     } finally {

@@ -17,7 +17,11 @@ checked_json ^0.5 generation.
   airlock stopped calling this socket at the cutover.
 - Each line on the runner's socket is decoded once, as a `JsonValue`,
   which also refuses a key named twice. A refusal names the field's whole
-  path, never the value refused.
+  path, never the value refused; an unreadable runner line no longer goes
+  into the outcome's `why`.
+- The runner answers a request still arriving as it stops with
+  `NothingRan("the program runner is stopping")`, so no program starts
+  after its stop has killed the ones running.
 - Outcomes in the logbook are is_outcome_vocabulary 0.3.0's too. This
   driver writes outcomes and the airlock reads them, so this release
   deploys before an airlock on the 0.3 reader.

@@ -243,6 +243,42 @@ void main() {
     expect(File('${root.path}/survived').existsSync(), isFalse);
   });
 
+  test('starts nothing for a request still arriving as it closes', () async {
+    final driver = await start();
+    final s = await Socket.connect(
+      InternetAddress(socket.path, type: InternetAddressType.unix),
+      0,
+    );
+    s.add(
+      utf8.encode(
+        jsonEncode(
+          RunProgramRequest(sh, const Args(['-c', 'touch ran'])).toJson(),
+        ),
+      ),
+    );
+    await s.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await driver.close();
+    await s.close();
+    final lines = const LineSplitter().convert(
+      await utf8.decoder.bind(s).join(),
+    );
+    expect(
+      RunnerReply.fromJson(JsonValue.decode(lines.single)),
+      isA<Finished>().having(
+        (f) => f.outcome,
+        'outcome',
+        isA<NothingRan>().having(
+          (n) => n.why,
+          'why',
+          'the program runner is stopping',
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
+
   test('refuses a program not installed, though it is on the PATH', () async {
     await start();
     final out = await runProgram(

@@ -231,9 +231,16 @@ void main() {
     });
 
     test('a line with a key named twice', () {
+      // Kept last-wins, this line would be a valid Finished, as the control
+      // shows, so only the refusal of the repeated key can fail it.
+      const outcome = '"outcome":{"kind":"nothingRan","why":"x"}';
+      expect(
+        RunnerReply.fromJson(JsonValue.decode('{"kind":"finished",$outcome}')),
+        isA<Finished>(),
+      );
       refused(
         () => RunnerReply.fromJson(
-          JsonValue.decode('{"kind":"finished","kind":"reported"}'),
+          JsonValue.decode('{"kind":"reported","kind":"finished",$outcome}'),
         ),
       );
     });

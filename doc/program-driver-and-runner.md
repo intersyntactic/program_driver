@@ -210,7 +210,9 @@ written as it starts, and its stopped entry from `ExecStopPost`.
 ## The switch, and what changes before the cutover
 
 Nothing changes in production until the cutover (step D):
-- the runner needs no code change;
+- the runner needs no code change for the cutover (0.8.0, after it,
+  changes the runner's bytes for an unknown `done`, together with the
+  driver);
 - the driver ships in this package and is not started by any unit;
 - at the cutover, infra adds the driver's unit and user, puts
   `program-driver-suit-N` in the `driver:` line and in group `suit-N`, and

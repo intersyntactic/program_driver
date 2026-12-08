@@ -145,7 +145,9 @@ void main() {
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    expect((out as StoppedPartway<ExecResult>).why, contains('unreadable'));
+    final why = (out as StoppedPartway<ExecResult>).why;
+    expect(why, contains('unreadable'));
+    expect(why, isNot(contains('"ok"')));
   });
 
   test('asks the runner which programs it runs', () async {
