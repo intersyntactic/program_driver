@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0
+
+Released only after the cutover: the cutover itself ships 0.7.0, on the
+checked_json ^0.5 generation.
+
+- **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.35.0,
+  is_driver_unit_take_loop ^0.3.0, is_logbook_client ^0.12.0,
+  is_outcome_vocabulary ^0.3.0 and is_program_request_vocabulary ^0.4.0,
+  and now is_shapes ^0.8.0 directly, since is_airlock_api re-exports
+  nothing.
+- **Breaking, wire:** the runner's socket writes a `StoppedPartway` whose
+  finished steps aren't known with no `done` key, where it wrote
+  `"done": null`. Its reader refuses a `done` written as null. Both ends
+  are this package's, so the driver and the runner change together. The
+  airlock stopped calling this socket at the cutover.
+- Each line on the runner's socket is decoded once, as a `JsonValue`,
+  which also refuses a key named twice. A refusal names the field's whole
+  path, never the value refused.
+- Outcomes in the logbook are is_outcome_vocabulary 0.3.0's too. This
+  driver writes outcomes and the airlock reads them, so this release
+  deploys before an airlock on the 0.3 reader.
+
 ## 0.7.0
 
 - `bin/driver.dart`, the program driver: a unit of the driver

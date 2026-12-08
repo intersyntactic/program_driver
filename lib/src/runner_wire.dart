@@ -1,6 +1,6 @@
-/// The program runner's socket: one JSON value per line, in the shape
-/// is_program_request_vocabulary 0.1 and is_outcome_vocabulary 0.1 wrote,
-/// byte for byte, so a caller still on those versions reads it unchanged.
+/// The program runner's socket: one JSON value per line. Both ends are this
+/// package, the program driver calling and the runner answering, and they
+/// ship in one release.
 ///
 /// The caller sends one request:
 ///
@@ -33,15 +33,15 @@ extension ProgramRequestJson on ProgramRequest {
 
 /// The request [json] holds. A [FormatException] when it is not one,
 /// including one with a field a request doesn't have.
-ProgramRequest programRequestFromJson(Object? json) =>
-    _object(json, 'a request').strictly(
+ProgramRequest programRequestFromJson(JsonValue json) =>
+    json.asObject().strictly(
       (r) => switch (r.oneOf('kind', _RequestKind.values, (k) => k.name)) {
         _RequestKind.run => r.decoded(
           'programToRun',
           (o) => o.strictly(
             (p) => RunProgramRequest(
-              ProgramName.fromJson(p.raw('program')),
-              Args.fromJson(p.raw('args')),
+              ProgramName.fromJson(p.value('program')),
+              Args.fromJson(p.value('args')),
             ),
           ),
         ),
@@ -71,17 +71,14 @@ sealed class RunnerReply {
   };
 
   /// The line [json] holds. A [FormatException] when it is not one.
-  factory RunnerReply.fromJson(Object? json) =>
-      _object(json, 'a runner reply').strictly(
-        (r) => switch (r.oneOf('kind', _ReplyKind.values, (k) => k.name)) {
-          _ReplyKind.reported => Reported(
-            r.decoded('progress', _printedFromJson),
-          ),
-          _ReplyKind.finished => Finished(
-            Outcome.fromJson(r.raw('outcome'), ExecResult.fromJson),
-          ),
-        },
-      );
+  factory RunnerReply.fromJson(JsonValue json) => json.asObject().strictly(
+    (r) => switch (r.oneOf('kind', _ReplyKind.values, (k) => k.name)) {
+      _ReplyKind.reported => Reported(r.decoded('progress', _printedFromJson)),
+      _ReplyKind.finished => Finished(
+        Outcome.fromJson(r.value('outcome'), ExecResult.fromJson),
+      ),
+    },
+  );
 }
 
 /// The program printed [printed] while it ran.
@@ -114,13 +111,9 @@ List<String> programNamesToJson(Set<ProgramName> names) =>
 
 /// The names [json] lists. A [FormatException] for anything but a list of
 /// distinct program names.
-Set<ProgramName> programNamesFromJson(Object? json) {
-  final list = switch (json) {
-    final List<Object?> list => list,
-    _ => throw FormatException('not a list of program names: $json'),
-  };
+Set<ProgramName> programNamesFromJson(JsonValue json) {
   final names = <ProgramName>{};
-  for (final item in list) {
+  for (final item in json.asList()) {
     final name = ProgramName.fromJson(item);
     if (!names.add(name)) {
       throw FormatException('$name is listed twice');
@@ -128,6 +121,3 @@ Set<ProgramName> programNamesFromJson(Object? json) {
   }
   return names;
 }
-
-JsonObject _object(Object? json, String what) =>
-    JsonObject.parse(json) ?? (throw FormatException('not $what: $json'));

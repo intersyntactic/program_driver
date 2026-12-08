@@ -183,9 +183,7 @@ final class ProgramDriver {
   ) async {
     final ProgramRequest request;
     try {
-      request = programRequestFromJson(
-        decodeJsonRefusingDuplicateKeysAndUnsafeIntegers(utf8.decode(bytes)),
-      );
+      request = programRequestFromJson(JsonValue.decode(utf8.decode(bytes)));
     } on FormatException catch (e) {
       // Infra's deploy proof matches "not a start" on the box, so it changes
       // only together with that proof.

@@ -17,10 +17,9 @@ kernel reports it, never from the request.
 ## The wire
 
 One connection per request, one JSON value per line. The format is this
-package's own (`lib/src/runner_wire.dart`), and it writes exactly the bytes
-is_program_request_vocabulary 0.1 and is_outcome_vocabulary 0.1 wrote, so a
-caller still on those reads it unchanged. The caller sends one request and
-closes its side:
+package's own (`lib/src/runner_wire.dart`), and so are both of its ends:
+the program driver calls, the runner answers, and they ship in one
+release. The caller sends one request and closes its side:
 
 - `{"kind": "run", "programToRun": {"program": …, "args": …}}`, with the
   program's name and its `Args` as their own `toJson` writes them: the
@@ -37,8 +36,9 @@ Anything else is answered with a `Finished` whose outcome is
 `NothingRan("not a start: …")`. A peer that is not the caller is hung up on
 unanswered, and the service says why on stderr (`refused a peer: …`).
 
-The caller is the airlock's own, written against the 0.1 vocabularies; this
-package ships only the service.
+The caller is `bin/driver.dart`, the program driver, through
+`ProgramRunnerSocket`. An outcome is is_outcome_vocabulary 0.3.0's: a
+`StoppedPartway` whose finished steps aren't known has no `done` key.
 
 ## The programs it runs
 

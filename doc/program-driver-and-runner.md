@@ -167,15 +167,18 @@ alone and never reads the proposal.
 |---|---|
 | runner unreachable, or fails the check above | `NothingRan(why)` |
 | request sent, `Finished(o)` arrives | `o` |
-| request sent, stream ends without `Finished` | `StoppedPartway(done: null)` |
-| a `perform` that throws | `StoppedPartway(done: null)` (is_allowed_action_taker's rule) |
+| request sent, stream ends without `Finished` | `StoppedPartway`, what was done unknown |
+| a `perform` that throws | `StoppedPartway`, what was done unknown (is_driver_unit_take_loop's rule) |
+
+An unknown `done` is written with no `done` key (is_outcome_vocabulary
+0.3.0).
 
 The program is still checked where it is today. The runner refuses a name
 that isn't in its programs folder, and a folder outside `/home/suit-N`.
 
 **The standing duty** (§2). A start is never a read. So every take this
-user left behind from an earlier life gets `StoppedPartway(done: null)`
-and is never run again, and its program is then sealed (§2's seals).
+user left behind from an earlier life gets a `StoppedPartway` with what
+was done unknown, and is never run again, and its program is then sealed (§2's seals).
 
 **Live output.** The runner still streams `Reported` pieces to the driver.
 For now the driver drops them, and the outcome carries the full output up

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_program_driver/src/runner_wire.dart';
@@ -86,7 +87,7 @@ void main() {
               .cast<List<int>>()
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
-        switch (RunnerReply.fromJson(jsonDecode(line))) {
+        switch (RunnerReply.fromJson(JsonValue.decode(line))) {
           case Reported(:final printed):
             report(printed);
           case Finished(:final outcome):
@@ -171,7 +172,8 @@ void main() {
   test('refuses what is not a start', () async {
     await start();
     final lines = await raw('{"program":"sh -c \'touch ran\'"}');
-    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
+    final finished =
+        RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
   });
 
@@ -264,7 +266,8 @@ void main() {
         },
       }),
     );
-    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
+    final finished =
+        RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
     expect(File('${root.path}/ran').existsSync(), isFalse);
   });
@@ -274,7 +277,7 @@ void main() {
     final lines = await raw(
       jsonEncode(const ListInstalledProgramsRequest().toJson()),
     );
-    expect(programNamesFromJson(jsonDecode(lines.single)), {sh});
+    expect(programNamesFromJson(JsonValue.decode(lines.single)), {sh});
   });
 
   /// Runs `sh -c [script]`, returning its outcome and what it reported.
