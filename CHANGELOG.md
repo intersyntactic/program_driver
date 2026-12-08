@@ -26,8 +26,13 @@
   or its subscription.
 - `MainPID` is read with one `systemctl show` per unit: asked about
   several, systemd separates them with an empty line.
-- Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.0`,
-  is_driver_version_check `^0.4.0` and is_pool_user_vocabulary `^0.2.0`.
+- A take or outcome refused `taking-driver-process-alive` is sent again
+  after a wait (is_driver_unit_take_loop `^0.2.1`). A refusal the logbook
+  gives as final, such as `take-user-not-sender`, is read as one and not
+  retried (is_logbook_format `^0.5.2`).
+- Requires is_airlock_api `^0.34.0`, is_logbook_format `^0.5.2`,
+  is_driver_unit_take_loop `^0.2.1`, is_driver_version_check `^0.4.0` and
+  is_pool_user_vocabulary `^0.2.0`.
 
 ## 0.6.0
 
