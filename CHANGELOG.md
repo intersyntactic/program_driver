@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.2
+
+- `bin/stopped.dart`, the driver unit's stop hook, is is_driver_unit_take_loop's
+  `driver_process_stopped.dart`. Infra's unit runs it as `ExecStopPost=`,
+  as the driver's user: it writes `driver-process-stopped` for
+  `DRIVER_NAME`, the run in `INVOCATION_ID` and systemd's `SERVICE_RESULT`
+  to `LOGBOOK_WRITE_SOCKET`. Exits 0 once recorded, 1 when not, 78 when a
+  setting is missing or malformed.
+- On is_driver_unit_take_loop ^0.2.3 and is_driver_version_check ^0.5.0,
+  which 0.2.2 and later of the take loop need. The take loop no longer
+  writes an exception's text into a "driver threw" outcome.
+- The lock holds is_executor 0.6.1, with which the runner builds under
+  Dart 3.14.0 on arm64; 0.6.0 crashed its AOT compiler there.
+
 ## 0.7.1
 
 - The lock holds is_model_vocabulary 0.6.0 and is_web_address_vocabulary

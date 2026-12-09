@@ -23,3 +23,9 @@ jobs:
         run: su tester -c 'dart analyze --fatal-infos'
       - name: Test
         run: su tester -c 'dart test'
+      # Each program a release ships, built the way a deploy builds it.
+      - name: Compile
+        run: |
+          for program in service driver stopped; do
+            su tester -c "dart compile exe bin/$program.dart -o /tmp/$program"
+          done
