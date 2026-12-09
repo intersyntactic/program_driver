@@ -11,6 +11,8 @@
 - On is_driver_unit_take_loop ^0.2.3 and is_driver_version_check ^0.5.0,
   which 0.2.2 and later of the take loop need. The take loop no longer
   writes an exception's text into a "driver threw" outcome.
+- The lock holds is_executor 0.6.1, with which the runner builds under
+  Dart 3.14.0 on arm64; 0.6.0 crashed its AOT compiler there.
 
 ## 0.7.1
 
