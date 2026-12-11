@@ -197,10 +197,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_executor
-      sha256: "59b48e736111576b57e3adfb4de7d2fce371f85132448f6be073619cce3cd06f"
+      sha256: b1dff4b09bd9fa1bec775c6882ce6266afbe0fdbc9e51167538402d28f7c55cc
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.1"
+    version: "0.6.2"
   is_file_request_vocabulary:
     dependency: transitive
     description:
