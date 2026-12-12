@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_program_driver/src/runner_wire.dart';
@@ -86,7 +87,7 @@ void main() {
               .cast<List<int>>()
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
-        switch (RunnerReply.fromJson(jsonDecode(line))) {
+        switch (RunnerReply.fromJson(JsonValue.decode(line))) {
           case Reported(:final printed):
             report(printed);
           case Finished(:final outcome):
@@ -171,7 +172,8 @@ void main() {
   test('refuses what is not a start', () async {
     await start();
     final lines = await raw('{"program":"sh -c \'touch ran\'"}');
-    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
+    final finished =
+        RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
   });
 
@@ -241,6 +243,42 @@ void main() {
     expect(File('${root.path}/survived').existsSync(), isFalse);
   });
 
+  test('starts nothing for a request still arriving as it closes', () async {
+    final driver = await start();
+    final s = await Socket.connect(
+      InternetAddress(socket.path, type: InternetAddressType.unix),
+      0,
+    );
+    s.add(
+      utf8.encode(
+        jsonEncode(
+          RunProgramRequest(sh, const Args(['-c', 'touch ran'])).toJson(),
+        ),
+      ),
+    );
+    await s.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await driver.close();
+    await s.close();
+    final lines = const LineSplitter().convert(
+      await utf8.decoder.bind(s).join(),
+    );
+    expect(
+      RunnerReply.fromJson(JsonValue.decode(lines.single)),
+      isA<Finished>().having(
+        (f) => f.outcome,
+        'outcome',
+        isA<NothingRan>().having(
+          (n) => n.why,
+          'why',
+          'the program runner is stopping',
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(File('${root.path}/ran').existsSync(), isFalse);
+  });
+
   test('refuses a program not installed, though it is on the PATH', () async {
     await start();
     final out = await runProgram(
@@ -264,7 +302,8 @@ void main() {
         },
       }),
     );
-    final finished = RunnerReply.fromJson(jsonDecode(lines.single)) as Finished;
+    final finished =
+        RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
     expect((finished.outcome as NothingRan).why, startsWith('not a start'));
     expect(File('${root.path}/ran').existsSync(), isFalse);
   });
@@ -274,7 +313,7 @@ void main() {
     final lines = await raw(
       jsonEncode(const ListInstalledProgramsRequest().toJson()),
     );
-    expect(programNamesFromJson(jsonDecode(lines.single)), {sh});
+    expect(programNamesFromJson(JsonValue.decode(lines.single)), {sh});
   });
 
   /// Runs `sh -c [script]`, returning its outcome and what it reported.

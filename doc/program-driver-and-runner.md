@@ -167,15 +167,18 @@ alone and never reads the proposal.
 |---|---|
 | runner unreachable, or fails the check above | `NothingRan(why)` |
 | request sent, `Finished(o)` arrives | `o` |
-| request sent, stream ends without `Finished` | `StoppedPartway(done: null)` |
-| a `perform` that throws | `StoppedPartway(done: null)` (is_allowed_action_taker's rule) |
+| request sent, stream ends without `Finished` | `StoppedPartway`, what was done unknown |
+| a `perform` that throws | `StoppedPartway`, what was done unknown (is_driver_unit_take_loop's rule) |
+
+An unknown `done` is written with no `done` key (is_outcome_vocabulary
+0.3.0).
 
 The program is still checked where it is today. The runner refuses a name
 that isn't in its programs folder, and a folder outside `/home/suit-N`.
 
 **The standing duty** (§2). A start is never a read. So every take this
-user left behind from an earlier life gets `StoppedPartway(done: null)`
-and is never run again, and its program is then sealed (§2's seals).
+user left behind from an earlier life gets a `StoppedPartway` with what
+was done unknown, and is never run again, and its program is then sealed (§2's seals).
 
 **Live output.** The runner still streams `Reported` pieces to the driver.
 For now the driver drops them, and the outcome carries the full output up
@@ -207,7 +210,9 @@ written as it starts, and its stopped entry from `ExecStopPost`.
 ## The switch, and what changes before the cutover
 
 Nothing changes in production until the cutover (step D):
-- the runner needs no code change;
+- the runner needs no code change for the cutover (0.8.0, after it,
+  changes the runner's bytes for an unknown `done`, together with the
+  driver);
 - the driver ships in this package and is not started by any unit;
 - at the cutover, infra adds the driver's unit and user, puts
   `program-driver-suit-N` in the `driver:` line and in group `suit-N`, and

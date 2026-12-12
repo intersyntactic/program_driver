@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show PeerPidfdOpened, PeerPidfdUnreadable, PeerPidfdUnsupported, Pidfd;
+import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
 import 'package:is_program_driver/src/runner_check.dart';
+import 'package:is_program_driver/src/unit_name_prefix.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
@@ -44,6 +46,7 @@ void main() {
       final asked = <String>[];
       final m = await measure(
         RunnerCheck(
+          unitNamePrefix: enspyr,
           nameUser: (_) async => 'suit-1',
           checkPeerProcess: (_, check) => check(7),
           readMainPid: (unit) async {
@@ -53,9 +56,10 @@ void main() {
         ),
       );
       expect((m as RunnerConfirmed).suit, suit1);
+      // Only this stack's units: never Hart's bare names.
       expect(asked, [
-        'program-contained@suit-1.service',
-        'program-open@suit-1.service',
+        'intersyntactic-enspyr-program-contained@suit-1.service',
+        'intersyntactic-enspyr-program-open@suit-1.service',
       ]);
     });
 
@@ -87,6 +91,7 @@ void main() {
         whyOf(
           await measure(
             RunnerCheck(
+              unitNamePrefix: enspyr,
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, check) => check(7),
               readMainPid: (unit) async =>
@@ -103,6 +108,7 @@ void main() {
         whyOf(
           await measure(
             RunnerCheck(
+              unitNamePrefix: enspyr,
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, _) async => 'it ended during the check',
               readMainPid: (_) async => 7,
@@ -119,6 +125,7 @@ void main() {
           whyOf(
             await measure(
               RunnerCheck(
+                unitNamePrefix: enspyr,
                 nameUser: (_) async => name,
                 checkPeerProcess: (_, check) => check(7),
                 readMainPid: (_) async => 7,
@@ -241,11 +248,34 @@ void main() {
     }
   });
 
-  test('RunnerUnit names both of a suit\'s runner units', () {
+  test('RunnerUnit names both of a suit\'s runner units in its stack', () {
+    final suit101 = Suit.parse('suit-101')!;
     expect(
-      [for (final u in RunnerUnit.of(suit2)) u.name],
-      ['program-contained@suit-2.service', 'program-open@suit-2.service'],
+      [for (final u in RunnerUnit.of(enspyr, suit101)) u.name],
+      [
+        'intersyntactic-enspyr-program-contained@suit-101.service',
+        'intersyntactic-enspyr-program-open@suit-101.service',
+      ],
     );
+  });
+
+  test('UnitNamePrefix takes systemd\'s name characters ending in -, '
+      'and nothing else', () {
+    for (final ok in ['intersyntactic-enspyr-', 'a.b_c:d-', '-']) {
+      expect(UnitNamePrefix.parse(ok)?.text, ok, reason: ok);
+    }
+    for (final bad in [
+      '',
+      'intersyntactic-enspyr',
+      'a@b-',
+      'has space-',
+      'tab\t-',
+      'slash/-',
+      'é-',
+      'x-\n',
+    ]) {
+      expect(UnitNamePrefix.parse(bad), isNull, reason: bad);
+    }
   });
 
   test('nameUserWithId names this process\'s own user', () async {

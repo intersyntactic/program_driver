@@ -28,6 +28,7 @@ void main() {
     configured = {
       'HOME': Platform.environment['HOME']!,
       'DRIVER_NAME': 'program-driver-suit-1',
+      'UNIT_NAME_PREFIX': 'intersyntactic-enspyr-',
       'INVOCATION_ID': '0123456789abcdef0123456789abcdef',
       'PROGRAM_RUNNER_SOCKET': '${dir.path}/run.sock',
       'LOGBOOK_READ_SOCKET': '${dir.path}/r.sock',
@@ -40,6 +41,7 @@ void main() {
   test('exits 78 without each setting it needs', () async {
     for (final name in [
       'DRIVER_NAME',
+      'UNIT_NAME_PREFIX',
       'INVOCATION_ID',
       'PROGRAM_RUNNER_SOCKET',
       'LOGBOOK_READ_SOCKET',
@@ -48,6 +50,14 @@ void main() {
       final r = await startDriver({...configured}..remove(name));
       expect(r.code, 78, reason: name);
       expect(r.stderr, contains(name));
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('exits 78 for a unit name prefix that is empty or not one', () async {
+    for (final bad in ['', 'intersyntactic-enspyr', 'a@b-', 'has space-']) {
+      final r = await startDriver({...configured, 'UNIT_NAME_PREFIX': bad});
+      expect(r.code, 78, reason: '"$bad"');
+      expect(r.stderr, contains('UNIT_NAME_PREFIX'), reason: '"$bad"');
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 

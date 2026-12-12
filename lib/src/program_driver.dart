@@ -68,6 +68,10 @@ final class ProgramDriver {
   /// The runs not yet finished, each able to kill its program's group.
   final _running = <executor.Running>{};
 
+  /// Set as [close] begins. A request still arriving then is answered
+  /// without a start, so no program begins after [close] took its list.
+  var _closing = false;
+
   /// A program to run is its name, its arguments and its stdin, so far
   /// smaller than this.
   static const maxRequest = 1 << 20;
@@ -134,6 +138,7 @@ final class ProgramDriver {
   /// Stops listening and kills the process group of every program still
   /// running, completing once each is gone, so none outlives the driver.
   Future<void> close() async {
+    _closing = true;
     await _server.close();
     if (_socket.existsSync()) _socket.deleteSync();
     await Future.wait([for (final run in _running.toList()) run.kill()]);
@@ -183,9 +188,7 @@ final class ProgramDriver {
   ) async {
     final ProgramRequest request;
     try {
-      request = programRequestFromJson(
-        decodeJsonRefusingDuplicateKeysAndUnsafeIntegers(utf8.decode(bytes)),
-      );
+      request = programRequestFromJson(JsonValue.decode(utf8.decode(bytes)));
     } on FormatException catch (e) {
       // Infra's deploy proof matches "not a start" on the box, so it changes
       // only together with that proof.
@@ -226,6 +229,9 @@ final class ProgramDriver {
     if (path == null) {
       return NothingRan('no program named $program is installed here');
     }
+    // No await from here to _running.add, so close() either kills this run
+    // or this run sees it closing and never starts.
+    if (_closing) return const NothingRan('the program runner is stopping');
     final running =
         executor.Executor(
           root: root,

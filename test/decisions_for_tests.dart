@@ -3,8 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_airlock_api/is_airlock_api.dart';
+import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
+import 'package:is_shapes/is_shapes.dart' show EntryId, TrajectoryId;
 import 'package:is_program_driver/src/runner_check.dart';
+import 'package:is_program_driver/src/unit_name_prefix.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -58,12 +61,16 @@ final suit2 = Suit.parse('suit-2')!;
   return (body: decision.toEntryBody(), proposal: proposal, proposed: read.id);
 }
 
+/// The Enspyr stack's unit name prefix, as infra renders it.
+final enspyr = UnitNamePrefix.parse('intersyntactic-enspyr-')!;
+
 /// A [RunnerCheck] that names [suit] for any user and finds the listener
 /// is the main process of [suit]'s runner unit, for a test whose runner is
 /// its own process: the kernel's reads are a box's, not a test's. Its
 /// listener is pid 7; [mainPids] are the units' `MainPID`s, contained first.
 RunnerCheck runnerCheckNaming(Suit suit, {List<int> mainPids = const [7, 0]}) =>
     RunnerCheck(
+      unitNamePrefix: enspyr,
       nameUser: (_) async => suit.name,
       checkPeerProcess: (_, check) => check(7),
       readMainPid: (unit) async => mainPids[unit.worn.index],
