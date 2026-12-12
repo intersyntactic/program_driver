@@ -157,10 +157,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_airlock_api
-      sha256: ca7f75146a086aa04da6dea2b5097395da6b139e946538991c857c3bd6aad82f
+      sha256: a4607488d8a137f1ae6e6b0e78a871836be020d7edca3e1d8de3855e437268a8
       url: "https://pub.dev"
     source: hosted
-    version: "0.38.0"
+    version: "0.39.0"
   is_content_id:
     dependency: "direct dev"
     description:
@@ -181,10 +181,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_driver_unit_take_loop
-      sha256: bc8e503edf67eafd7be59ad3fb41171d1ec458a1149fc671d9f16439ea0164ba
+      sha256: bdecb7acbc5ff1850e78e9cea6c8808a9ee8299036f561be22eb2284833641ec
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.1"
+    version: "0.3.3"
   is_driver_version_check:
     dependency: "direct main"
     description:
@@ -197,10 +197,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_executor
-      sha256: "0a49f46dd770529bf420a63f94f1842485ae9421a3fd732b7371393d49169dfe"
+      sha256: c7c6e7d36d87cecc09f60c41694dbc9027af1aabea88f2f3fd632b7dd9b9af86
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.3"
   is_file_request_vocabulary:
     dependency: transitive
     description:

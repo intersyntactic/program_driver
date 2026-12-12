@@ -2,14 +2,16 @@
 
 ## 0.8.0
 
-Released only after the cutover: the cutover itself ships 0.7.1, on the
+Released only after the cutover: the cutover itself ships 0.7.2, on the
 checked_json ^0.5 generation.
 
-- **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.38.0,
-  is_driver_unit_take_loop ^0.3.0, is_driver_version_check ^0.5.0,
-  is_logbook_client ^0.12.0, is_outcome_vocabulary ^0.3.0,
-  is_program_request_vocabulary ^0.4.0 and is_logbook_format ^0.5.2, and
-  now is_shapes ^0.8.0 directly, since is_airlock_api re-exports nothing.
+- **Breaking:** on checked_json ^0.6.0, is_airlock_api ^0.39.0,
+  is_driver_unit_take_loop ^0.3.3, is_driver_version_check ^0.5.0,
+  is_executor ^0.6.3, is_logbook_client ^0.12.0, is_outcome_vocabulary
+  ^0.3.0, is_program_request_vocabulary ^0.4.0 and is_logbook_format
+  ^0.5.2, and now is_shapes ^0.8.0 directly, since is_airlock_api
+  re-exports nothing. `bin/stopped.dart`, the stop hook 0.7.2 added, is
+  take loop 0.3.3's.
 - **Breaking, wire:** the runner's socket writes a `StoppedPartway` whose
   finished steps aren't known with no `done` key, where it wrote
   `"done": null`. Its reader refuses a `done` written as null. Both ends
@@ -25,6 +27,23 @@ checked_json ^0.5 generation.
 - Outcomes in the logbook are is_outcome_vocabulary 0.3.0's too. This
   driver writes outcomes and the airlock reads them, so this release
   deploys before an airlock on the 0.3 reader.
+
+## 0.7.2
+
+- `bin/stopped.dart`, the driver unit's stop hook, is is_driver_unit_take_loop's
+  `driver_process_stopped.dart`. Infra's unit runs it as `ExecStopPost=`,
+  as the driver's user: it writes `driver-process-stopped` for
+  `DRIVER_NAME`, the run in `INVOCATION_ID` and systemd's `SERVICE_RESULT`
+  to `LOGBOOK_WRITE_SOCKET`. Exits 0 once recorded, 1 when not, 78 when a
+  setting is missing or malformed.
+- On is_driver_unit_take_loop ^0.2.3 and is_driver_version_check ^0.5.0,
+  which 0.2.2 and later of the take loop need. The take loop no longer
+  writes an exception's text into a "driver threw" outcome.
+- On is_executor ^0.6.2. The runner builds under Dart 3.14.0 on arm64,
+  where 0.6.0 crashed its AOT compiler. On a volume that folds case, a
+  folder is no longer refused as moved for being spelled the way it is on
+  disk: the command parent finds it by walking its path with no symlinks
+  and comparing device and inode, not the name `getcwd` gives.
 
 ## 0.7.1
 
