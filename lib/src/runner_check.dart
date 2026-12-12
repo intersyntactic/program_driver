@@ -18,6 +18,7 @@ import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'program_runner_socket.dart' show ConfirmsRunner;
 import 'system_program.dart';
+import 'unit_name_prefix.dart';
 
 /// Reads the process on the other end of [connection] from the kernel,
 /// hands its pid to [check], and once [check] passes confirms that same
@@ -39,20 +40,23 @@ typedef ReadsMainPid = Future<int?> Function(RunnerUnit unit);
 /// runs: with the network closed, or open.
 enum SuitWorn { contained, open }
 
-/// One of a suit's two runner units, as systemd names it. Made only from a
-/// suit, so no other unit's name can reach `systemctl`.
+/// One of a suit's two runner units, as systemd names it in this stack.
+/// Made only from a suit and the stack's prefix, so no other unit's name
+/// can reach `systemctl`.
 final class RunnerUnit {
-  const RunnerUnit._(this.suit, this.worn);
+  const RunnerUnit._(this.prefix, this.suit, this.worn);
 
+  final UnitNamePrefix prefix;
   final Suit suit;
   final SuitWorn worn;
 
-  /// Both of [suit]'s runner units; exactly one runs while it is worn.
-  static List<RunnerUnit> of(Suit suit) => [
-    for (final worn in SuitWorn.values) RunnerUnit._(suit, worn),
+  /// Both of [suit]'s runner units in the stack named by [prefix]; exactly
+  /// one runs while it is worn.
+  static List<RunnerUnit> of(UnitNamePrefix prefix, Suit suit) => [
+    for (final worn in SuitWorn.values) RunnerUnit._(prefix, suit, worn),
   ];
 
-  String get name => 'program-${worn.name}@${suit.name}.service';
+  String get name => '${prefix}program-${worn.name}@${suit.name}.service';
 
   @override
   String toString() => name;
@@ -108,12 +112,15 @@ final class RunnerNotConfirmed extends RunnerMeasurement {
 /// read after the pid, and the listener must still be alive after that.
 final class RunnerCheck {
   RunnerCheck({
+    required this.unitNamePrefix,
     SocketUserReader? userReader,
     this.checkPeerProcess = checkPeerProcessByPidfd,
     this.nameUser = nameUserWithId,
     this.readMainPid = readMainPidWithSystemctl,
   }) : userReader = userReader ?? SocketUserReader();
 
+  /// The stack's prefix: only its runner units are asked about.
+  final UnitNamePrefix unitNamePrefix;
   final SocketUserReader userReader;
   final ChecksPeerProcess checkPeerProcess;
   final NamesUser nameUser;
@@ -133,7 +140,7 @@ final class RunnerCheck {
     if (name == null) return RunnerNotConfirmed('uid $user names no user');
     final suit = Suit.parse(name);
     if (suit == null) return RunnerNotConfirmed('it runs as $name, no suit');
-    final units = RunnerUnit.of(suit);
+    final units = RunnerUnit.of(unitNamePrefix, suit);
     final why = await checkPeerProcess(connection, (pid) async {
       final running = <int>[];
       for (final unit in units) {

@@ -12,6 +12,13 @@ checked_json ^0.5 generation.
   ^0.5.2, and now is_shapes ^0.8.0 directly, since is_airlock_api
   re-exports nothing. `bin/stopped.dart`, the stop hook 0.7.2 added, is
   take loop 0.3.3's.
+- **Breaking, settings:** the driver reads `UNIT_NAME_PREFIX`, the text a
+  stack puts before its unit names (`intersyntactic-enspyr-`), and asks
+  systemd only about `<prefix>program-contained@suit-N.service` and
+  `<prefix>program-open@suit-N.service`. Unset, empty, or not systemd's
+  name characters ending in `-` (with no `@`) exits 78: no stack runs on
+  bare names, so one stack's driver never trusts another's runner. The
+  name and format are trajectory_runner's.
 - **Breaking, wire:** the runner's socket writes a `StoppedPartway` whose
   finished steps aren't known with no `done` key, where it wrote
   `"done": null`. Its reader refuses a `done` written as null. Both ends

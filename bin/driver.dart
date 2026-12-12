@@ -4,6 +4,7 @@
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
 ///       DRIVER_NAME=program-driver-suit-3 \
+///       UNIT_NAME_PREFIX=intersyntactic-enspyr- \
 ///       PROGRAM_RUNNER_SOCKET=/run/program/suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
@@ -14,8 +15,11 @@
 /// every unit it starts.
 ///
 /// Its suit is the runner's: it connects to `PROGRAM_RUNNER_SOCKET`,
-/// confirms the listener is the main process of the suit's runner unit,
-/// and reads the suit from the user the kernel names. `DRIVER_NAME` and the
+/// confirms the listener is the main process of the suit's runner unit in
+/// this stack (`<UNIT_NAME_PREFIX>program-contained@suit-N.service` or
+/// `…program-open@…`), and reads the suit from the user the kernel names.
+/// `UNIT_NAME_PREFIX` unset, empty or malformed exits 78; there is no
+/// default, so no stack runs on another's unit names. `DRIVER_NAME` and the
 /// driver's own user are only checked against that suit's driver: either
 /// one naming another exits 78.
 ///
@@ -44,6 +48,7 @@ import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
+import 'package:is_program_driver/src/unit_name_prefix.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
     show UserId;
@@ -62,13 +67,19 @@ Future<void> main() async {
     ])
       env[name] ?? _fail('$name is not set'),
   ];
+  final prefix = switch (env['UNIT_NAME_PREFIX']) {
+    null || '' => _fail('UNIT_NAME_PREFIX is not set'),
+    final raw =>
+      UnitNamePrefix.parse(raw) ??
+          _fail('UNIT_NAME_PREFIX is not a unit name prefix ending in -'),
+  };
   final number = _ownUid() ?? _fail('cannot read its own user');
   final user =
       UserId.parse(number) ?? _fail('runs as uid $number, which names no one');
   final ownName =
       await nameUserWithId(user) ?? _fail('uid $number names no user');
 
-  final check = RunnerCheck();
+  final check = RunnerCheck(unitNamePrefix: prefix);
   final runner = await _measureRunner(File(runnerSocket), check);
   for (final (setting, name) in [
     ('DRIVER_NAME', named),
