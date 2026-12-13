@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
@@ -25,8 +26,8 @@ final class ProgramRunnerSocket
 
   /// [NothingRan] when the runner could not be reached or confirmed, since
   /// then nothing was sent. Once the request is sent, a run that ends
-  /// without its [Finished] is [StoppedPartway] with `done: null`: the
-  /// program may have started and may still be running.
+  /// without its [Finished] is [StoppedPartway] with what was done unknown:
+  /// the program may have started and may still be running.
   @override
   Future<Outcome<ExecResult>> runProgram(
     ProgramName program,
@@ -40,14 +41,12 @@ final class ProgramRunnerSocket
       case _NotConfirmed(:final why):
         return NothingRan('program runner: $why');
     }
-    String? lastLine;
     try {
       s.add(utf8.encode(jsonEncode(RunProgramRequest(program, args).toJson())));
       await s.close();
       await for (final line
           in utf8.decoder.bind(s).transform(const LineSplitter())) {
-        lastLine = line;
-        switch (RunnerReply.fromJson(jsonDecode(line))) {
+        switch (RunnerReply.fromJson(JsonValue.decode(line))) {
           case Reported(:final printed):
             report(printed);
           case Finished(:final outcome):
@@ -61,8 +60,10 @@ final class ProgramRunnerSocket
     } on SocketException catch (e) {
       return StoppedPartway(why: 'program runner: ${e.message}', done: null);
     } on FormatException catch (e) {
+      // The refusal names where the line went wrong, never the line: a
+      // program's output rides in it, and this outcome goes to the logbook.
       return StoppedPartway(
-        why: 'program runner: unreadable answer: ${e.message}: $lastLine',
+        why: 'program runner: unreadable answer: ${e.message}',
         done: null,
       );
     } finally {
@@ -91,7 +92,7 @@ final class ProgramRunnerSocket
       if (answer.isEmpty) {
         throw const InstalledProgramsUnknown('the runner refused this caller');
       }
-      return programNamesFromJson(jsonDecode(answer));
+      return programNamesFromJson(JsonValue.decode(answer));
     } on SocketException catch (e) {
       throw InstalledProgramsUnknown(e.message);
     } on FormatException catch (e) {

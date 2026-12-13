@@ -140,12 +140,17 @@ void main() {
   });
 
   test('says it may have run when the runner answers nonsense', () async {
-    await startFakeRunner(['{"kind":"finished","outcome":{"kind":"ok"}}']);
+    // A token found nowhere else, so any echo of the refused line, quoted
+    // or not, shows in the outcome.
+    const token = 'zqxjNotAnOutcome';
+    await startFakeRunner(['{"kind":"finished","outcome":{"kind":"$token"}}']);
     final out = await run(
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    expect((out as StoppedPartway<ExecResult>).why, contains('unreadable'));
+    final why = (out as StoppedPartway<ExecResult>).why;
+    expect(why, contains('unreadable'));
+    expect(why, isNot(contains(token)));
   });
 
   test('asks the runner which programs it runs', () async {

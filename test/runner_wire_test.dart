@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/src/runner_wire.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
@@ -8,10 +9,10 @@ import 'package:test/test.dart';
 
 final git = ProgramName.parse('git')!;
 
-/// Each line as is_program_request_vocabulary 0.1 and is_outcome_vocabulary
-/// 0.1 encoded it, printed by those packages' own encoders. A caller still
-/// on them (the airlock, until the cutover) sends and reads exactly these.
-const version01 = (
+/// Each line as the runner's socket carries it, so a change to the bytes
+/// shows here. The driver and the runner both write and read them, from
+/// one release.
+const lines = (
   runRequest:
       '{"kind":"run","programToRun":{"program":"git","args":{"args":'
       r'["status","--short"],"stdin":"é\n","inFolder":"a/b"}}}',
@@ -35,8 +36,7 @@ const version01 = (
       '{"kind":"finished","outcome":{"kind":"nothingRan",'
       '"why":"not a start: x"}}',
   finishedStopped:
-      '{"kind":"finished","outcome":{"kind":"stoppedPartway","why":"lost",'
-      '"done":null}}',
+      '{"kind":"finished","outcome":{"kind":"stoppedPartway","why":"lost"}}',
   names: '["dart","git","sh"]',
 );
 
@@ -50,33 +50,33 @@ void main() {
     ),
   );
   final replies = <String, RunnerReply>{
-    version01.reportedStdout: const Reported(Printed(Channel.stdout, 'hi\n')),
-    version01.reportedStderr: const Reported(Printed(Channel.stderr, 'oops')),
-    version01.finishedExited: const Finished(
+    lines.reportedStdout: const Reported(Printed(Channel.stdout, 'hi\n')),
+    lines.reportedStderr: const Reported(Printed(Channel.stderr, 'oops')),
+    lines.finishedExited: const Finished(
       Ran(Exited(0, stdout: 'a', stderr: '')),
     ),
-    version01.finishedKilled: const Finished(
+    lines.finishedKilled: const Finished(
       Ran(Killed('timed out after 600s', stdout: '', stderr: 'b')),
     ),
-    version01.finishedNothingRan: const Finished(NothingRan('not a start: x')),
-    version01.finishedStopped: const Finished(
+    lines.finishedNothingRan: const Finished(NothingRan('not a start: x')),
+    lines.finishedStopped: const Finished(
       StoppedPartway(why: 'lost', done: null),
     ),
   };
 
-  group('writes the bytes 0.1 wrote', () {
+  group('writes these bytes', () {
     test('a run request', () {
-      expect(jsonEncode(runRequest.toJson()), version01.runRequest);
+      expect(jsonEncode(runRequest.toJson()), lines.runRequest);
       expect(
         jsonEncode(RunProgramRequest(git, const Args([])).toJson()),
-        version01.runRequestRoot,
+        lines.runRequestRoot,
       );
     });
 
     test('a list request', () {
       expect(
         jsonEncode(const ListInstalledProgramsRequest().toJson()),
-        version01.listRequest,
+        lines.listRequest,
       );
     });
 
@@ -95,23 +95,25 @@ void main() {
             ProgramName.parse('dart')!,
           }),
         ),
-        version01.names,
+        lines.names,
       );
     });
   });
 
-  group('reads what 0.1 wrote', () {
+  group('reads them back', () {
     test('a run request', () {
-      final read = programRequestFromJson(jsonDecode(version01.runRequest));
-      expect(jsonEncode(read.toJson()), version01.runRequest);
-      final root = programRequestFromJson(jsonDecode(version01.runRequestRoot));
+      final read = programRequestFromJson(JsonValue.decode(lines.runRequest));
+      expect(jsonEncode(read.toJson()), lines.runRequest);
+      final root = programRequestFromJson(
+        JsonValue.decode(lines.runRequestRoot),
+      );
       expect(root, isA<RunProgramRequest>());
       expect((root as RunProgramRequest).args.inFolder, RelativePath.root);
     });
 
     test('a list request', () {
       expect(
-        programRequestFromJson(jsonDecode(version01.listRequest)),
+        programRequestFromJson(JsonValue.decode(lines.listRequest)),
         isA<ListInstalledProgramsRequest>(),
       );
     });
@@ -119,14 +121,22 @@ void main() {
     test('every reply, back to the same bytes', () {
       for (final line in replies.keys) {
         expect(
-          jsonEncode(RunnerReply.fromJson(jsonDecode(line)).toJson()),
+          jsonEncode(RunnerReply.fromJson(JsonValue.decode(line)).toJson()),
           line,
         );
       }
     });
 
+    test('a stop with what was done unknown, as unknown', () {
+      final reply = RunnerReply.fromJson(
+        JsonValue.decode(lines.finishedStopped),
+      );
+      final stopped = (reply as Finished).outcome as StoppedPartway<ExecResult>;
+      expect(stopped.done, isNull);
+    });
+
     test('the names', () {
-      expect(programNamesFromJson(jsonDecode(version01.names)), {
+      expect(programNamesFromJson(JsonValue.decode(lines.names)), {
         git,
         ProgramName.parse('sh')!,
         ProgramName.parse('dart')!,
@@ -138,16 +148,23 @@ void main() {
     void refused(Object? Function() read) =>
         expect(read, throwsA(isA<FormatException>()));
 
+    ProgramRequest request(Object? json) =>
+        programRequestFromJson(JsonValue.parse(json));
+    RunnerReply reply(Object? json) =>
+        RunnerReply.fromJson(JsonValue.parse(json));
+    Set<ProgramName> names(Object? json) =>
+        programNamesFromJson(JsonValue.parse(json));
+
     test('a request that is not one', () {
-      refused(() => programRequestFromJson(<String, Object?>{}));
-      refused(() => programRequestFromJson(['run']));
-      refused(() => programRequestFromJson({'kind': 'delete'}));
+      refused(() => request(<String, Object?>{}));
+      refused(() => request(['run']));
+      refused(() => request({'kind': 'delete'}));
     });
 
     test('a field a request does not have', () {
-      refused(() => programRequestFromJson({'kind': 'list', 'all': true}));
+      refused(() => request({'kind': 'list', 'all': true}));
       refused(
-        () => programRequestFromJson({
+        () => request({
           'kind': 'run',
           'programToRun': {
             'program': 'git',
@@ -160,7 +177,7 @@ void main() {
 
     test('a program name holding a slash', () {
       refused(
-        () => programRequestFromJson({
+        () => request({
           'kind': 'run',
           'programToRun': {
             'program': '/bin/sh',
@@ -172,7 +189,7 @@ void main() {
 
     test('a folder outside the root', () {
       refused(
-        () => programRequestFromJson({
+        () => request({
           'kind': 'run',
           'programToRun': {
             'program': 'git',
@@ -183,25 +200,49 @@ void main() {
     });
 
     test('a reply of an unknown kind or channel', () {
-      refused(() => RunnerReply.fromJson({'kind': 'progress'}));
+      refused(() => reply({'kind': 'progress'}));
       refused(
-        () => RunnerReply.fromJson({
+        () => reply({
           'kind': 'reported',
           'progress': {'kind': 'printed', 'channel': 'stdlog', 'text': ''},
         }),
       );
       refused(
-        () => RunnerReply.fromJson({
+        () => reply({
           'kind': 'reported',
           'progress': {'kind': 'reply', 'channel': 'stdout', 'text': ''},
         }),
       );
     });
 
+    test('a finished run whose done is written as null', () {
+      refused(
+        () => reply({
+          'kind': 'finished',
+          'outcome': {'kind': 'stoppedPartway', 'why': 'lost', 'done': null},
+        }),
+      );
+    });
+
     test('a name listed twice, or a list that is not one', () {
-      refused(() => programNamesFromJson(['git', 'git']));
-      refused(() => programNamesFromJson('git'));
-      refused(() => programNamesFromJson(['a b']));
+      refused(() => names(['git', 'git']));
+      refused(() => names('git'));
+      refused(() => names(['a b']));
+    });
+
+    test('a line with a key named twice', () {
+      // Kept last-wins, this line would be a valid Finished, as the control
+      // shows, so only the refusal of the repeated key can fail it.
+      const outcome = '"outcome":{"kind":"nothingRan","why":"x"}';
+      expect(
+        RunnerReply.fromJson(JsonValue.decode('{"kind":"finished",$outcome}')),
+        isA<Finished>(),
+      );
+      refused(
+        () => RunnerReply.fromJson(
+          JsonValue.decode('{"kind":"reported","kind":"finished",$outcome}'),
+        ),
+      );
     });
   });
 }
