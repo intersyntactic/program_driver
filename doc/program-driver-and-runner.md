@@ -84,9 +84,9 @@ the driver:
    alive. A pid can be reused, but a pidfd can't: if the listener died
    before `MainPID` was read, step 3's liveness check sees it dead;
 4. may also require the runner's version slice to match its own, since the
-   two always ship together. Not built: is_driver_version_check 0.4.0
-   reads only `system.slice` versions, and the runner units are templates
-   under `intersyntactic.slice`.
+   two always ship together. Not built yet. is_driver_version_check 0.5.0
+   reads a version slice under `intersyntactic.slice`, where the runner
+   units are, so nothing outside this package now stands in its way.
 
 ### Which suit the driver serves
 
@@ -263,10 +263,15 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
 
 ## Open
 
-- Does `SO_PEERPIDFD` on the connecting side name the listener on the
-  kernel syd runs? A test on the box settles it.
 - Does a program's leftover descendant outlive a run that ends normally?
-  (executor-1b)
-- is_driver_version_check's round 3, for the pid and liveness reads.
-- The installed list in the serving entry (airlock-60, tool-7a).
+  No program has run on syd under the driver yet. Before it, a
+  `program-open@suit-N` was seen still running after its trajectory
+  ended, so assume one may.
 - Live output (Nick).
+
+Settled: syd's kernel (6.17) names the listener through `SO_PEERPIDFD`,
+since `program-driver@suit-1` logs that it is taking starts only after
+confirming its runner by `MainPID`. The pid and liveness reads passed their
+third review round in is_driver_version_check. The serving entry carries the
+installed programs (`ProgramDriverProcessServing.installedPrograms` in
+is_airlock_api).
