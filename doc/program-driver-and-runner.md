@@ -7,13 +7,13 @@ build-time folds. Nick chose this split, option (a), on 5 Dec 2026.
 
 ## Why two
 
-Once the airlock dispatches through the logbook, a driver is a pool member.
+Once the airlock dispatches through the logbook, a driver is a driver unit.
 It takes an allowed action from the logbook, acts on it, and writes the
-outcome. The logbook trusts a pool member by its user and its unit. A
+outcome. The logbook trusts a driver unit by its user and its unit. A
 program the driver starts runs as the driver's user, in the driver's unit.
 So if one process both took work and started programs, the agent's `sh`
 would pass every check the logbook makes. It could write the outcome of a
-take before the driver did, and it could read the pool's chains, which
+take before the driver did, and it could read the driver units' chains, which
 include earlier wearers' starts.
 
 Under (a), the user the logbook trusts never runs the agent's code:
@@ -58,16 +58,16 @@ today. That membership runs in one direction only: it lets the driver reach
 
 ### Is that really the runner on the other end?
 
-This is the edge the split adds, and the airlock has the same gap today.
+This is the edge the split adds.
 
 The socket's folder, `RuntimeDirectory=program/%i`, is owned by `suit-N`.
 The agent's code runs as `suit-N`, so it can delete `driver.sock` and listen
 at that path itself. A program that did this would receive the next approved
 start, with its arguments and stdin, and could answer with any outcome it
 liked. Checking the user doesn't catch it, because the impostor is
-`suit-N` too. Checking the unit or the release doesn't catch it either: the
+`suit-N` too. Checking the unit or the version slice doesn't catch it either: the
 agent's programs are the runner's children, in the runner's own cgroup and
-release slice.
+version slice.
 
 What tells them apart is that **the runner is its unit's main process**, and
 no agent program ever can be. After connecting, before it sends anything,
@@ -75,15 +75,15 @@ the driver:
 
 1. reads the listener's pidfd from the connection (`SO_PEERPIDFD`), and
    the pid it names. For a connecting socket, the kernel reports the
-   process that called `listen`. This is the same read
-   `driver_release.dart` already does from the airlock's side;
+   process that called `listen`. The read is is_driver_version_check's
+   `Pidfd`;
 2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
    with `systemctl show`. Exactly one may be active, since a suit is worn
    one way at a time;
 3. compares the two pids, and only **then** checks the pidfd is still
    alive. A pid can be reused, but a pidfd can't: if the listener died
    before `MainPID` was read, step 3's liveness check sees it dead;
-4. may also require the runner's release slice to match its own, since the
+4. may also require the runner's version slice to match its own, since the
    two always ship together. Not built: is_driver_version_check 0.4.0
    reads only `system.slice` versions, and the runner units are templates
    under `intersyntactic.slice`.
@@ -110,7 +110,7 @@ line of defence.
 The runner not yet listening, or not confirmed, at start exits 75, so
 systemd's restart policy can try again once the runner is up.
 
-The pid read and the liveness check come from is_driver_release_check,
+The pid read and the liveness check come from is_driver_version_check,
 not a copy here. That is where getting them right was hard: an unreadable
 fdinfo must never read as "reaped", and a pid of -1 must never pass.
 
@@ -223,7 +223,7 @@ Nothing changes in production until the cutover (step D):
 
 The new process is **the program driver**. Its user
 (`program-driver-suit-N`), its unit and its `driver:` line already call it
-that, and in the dispatch design a driver is the pool member: it takes
+that, and in the dispatch design a driver is the driver unit: it takes
 from the logbook and records the outcome. Today's service becomes **the
 program runner**, because running programs as the suit is now all it does.
 
@@ -241,15 +241,12 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
   the cutover. The codec that is_program_request_vocabulary 0.3 dropped
   should therefore live in this package, where both of its ends are.
   That unblocks is_executor ^0.5.0 and the newest vocabularies.
-- **The airlock has the rebinding gap today, in production.**
-  `checkDriverRelease` checks user `suit-N` and the release slice, and a
-  program that outlives its run passes both. It would then receive every
-  later start in that wearing. The executor's command parent is a
-  subreaper and sweeps orphans, but nobody has confirmed that every
-  leftover is killed after a run that ends normally, so treat the gap as
-  open. The cheapest patch is the same `MainPID` check in the airlock's
-  `checkDriverRelease`. Whether to make it before the cutover is Nick's
-  call.
+- **The airlock no longer connects to `driver.sock`.** It had the same
+  rebinding gap while it called the service directly, and closed it with
+  the same `MainPID` check
+  (https://github.com/intersyntactic/airlock/pull/96). Since the cutover it
+  writes decisions to the logbook and the driver takes them, so the
+  driver is the only process that checks who listens on that socket.
 
 ## For tool-7a's review
 
@@ -257,7 +254,7 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
   `driver:` or `reads:` line names `suit-N`.
 - An outcome on a take is accepted only from the live taker. The runner
   never writes to the logbook.
-- Pool-member reads are checked by unit. Only the driver reads; the runner
+- Driver-unit reads are checked by unit. Only the driver reads; the runner
   has no logbook connection at all.
 - The runner's socket: callers are checked by user (`program-driver-suit-N`
   only); the runner itself is checked by `MainPID` through the listener's
@@ -267,10 +264,9 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
 ## Open
 
 - Does `SO_PEERPIDFD` on the connecting side name the listener on the
-  kernel syd runs? `driver_release.dart` relies on it today. A test on the
-  box settles it.
+  kernel syd runs? A test on the box settles it.
 - Does a program's leftover descendant outlive a run that ends normally?
   (executor-1b)
-- is_driver_release_check's round 3, for the pid and liveness reads.
+- is_driver_version_check's round 3, for the pid and liveness reads.
 - The installed list in the serving entry (airlock-60, tool-7a).
 - Live output (Nick).
