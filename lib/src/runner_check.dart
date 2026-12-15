@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_airlock_api/is_airlock_api.dart' show ProgramDriver;
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show
         Exited,
@@ -12,7 +13,8 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
         Reaped,
         Running,
         Unobservable;
-import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
+import 'package:is_logbook_format/is_logbook_format.dart'
+    show DriverName, UserId;
 import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 

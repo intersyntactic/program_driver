@@ -7,6 +7,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_executor/is_executor.dart' as executor;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
+import 'package:is_logbook_format/is_logbook_format.dart' show UserId;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'installed_programs.dart';
