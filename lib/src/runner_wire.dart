@@ -9,7 +9,7 @@
 ///
 /// The runner answers a run with a [Reported] line for each piece the program
 /// prints, then one [Finished]; it answers a list with one line, the sorted
-/// names. The pieces inside (`ProgramName`, `Args`, `RunResult`, `Outcome`)
+/// names. The pieces inside (`ProgramName`, `Args`, `ExecResult`, `Outcome`)
 /// carry their own JSON; this file holds only what frames them.
 library;
 
@@ -75,7 +75,7 @@ sealed class RunnerReply {
     (r) => switch (r.oneOf('kind', _ReplyKind.values, (k) => k.name)) {
       _ReplyKind.reported => Reported(r.decoded('progress', _printedFromJson)),
       _ReplyKind.finished => Finished(
-        Outcome.fromJson(r.value('outcome'), RunResult.fromJson),
+        Outcome.fromJson(r.value('outcome'), ExecResult.fromJson),
       ),
     },
   );
@@ -92,7 +92,7 @@ final class Reported extends RunnerReply {
 final class Finished extends RunnerReply {
   const Finished(this.outcome);
 
-  final Outcome<RunResult> outcome;
+  final Outcome<ExecResult> outcome;
 }
 
 enum _ReplyKind { reported, finished }

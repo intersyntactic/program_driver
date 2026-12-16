@@ -66,7 +66,7 @@ void main() {
     });
   }
 
-  Future<Outcome<RunResult>> run(
+  Future<Outcome<ExecResult>> run(
     ProgramRunnerSocket runner,
     String script, {
     void Function(Printed printed)? report,
@@ -80,7 +80,7 @@ void main() {
       'echo hi; touch ran',
       report: printed.add,
     );
-    final exited = (out as Ran<RunResult>).output as Exited;
+    final exited = (out as Ran<ExecResult>).output as Exited;
     expect(exited.exitCode, 0);
     expect(exited.stdout, 'hi\n');
     expect([for (final p in printed) p.text], ['hi\n']);
@@ -135,8 +135,8 @@ void main() {
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    expect(out, isA<StoppedPartway<RunResult>>());
-    expect((out as StoppedPartway<RunResult>).done, isNull);
+    expect(out, isA<StoppedPartway<ExecResult>>());
+    expect((out as StoppedPartway<ExecResult>).done, isNull);
   });
 
   test('says it may have run when the runner answers nonsense', () async {
@@ -148,7 +148,7 @@ void main() {
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    final why = (out as StoppedPartway<RunResult>).why;
+    final why = (out as StoppedPartway<ExecResult>).why;
     expect(why, contains('unreadable'));
     expect(why, isNot(contains(token)));
   });

@@ -37,7 +37,7 @@ final class StartToTake {
 /// The driver is built from the runner the kernel named, never from a name
 /// in configuration, so a unit can't be pointed at another suit's starts.
 final class StartTakeEntries
-    implements ReadsAndWritesTakeEntries<StartToTake, RunResult> {
+    implements ReadsAndWritesTakeEntries<StartToTake, ExecResult> {
   StartTakeEntries({
     required RunnerConfirmed runner,
     required UnitRun run,
@@ -107,7 +107,7 @@ final class StartTakeEntries
   }
 
   @override
-  EntryToWrite outcome(StartToTake action, Outcome<RunResult> outcome) => (
+  EntryToWrite outcome(StartToTake action, Outcome<ExecResult> outcome) => (
     kind: Kind.outcomeOfProposedAction,
     body: utf8.encode(
       jsonEncode(
@@ -125,7 +125,7 @@ final class StartTakeEntries
 ///
 /// What the program prints while it runs is dropped: the outcome carries
 /// all of it, up to the runner's limit.
-DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
+DriverUnitTakeLoop<StartToTake, ExecResult> takeLoopOfAllowedStarts({
   required StartTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,

@@ -150,15 +150,15 @@ void main() {
     }
   }
 
-  ({EntryId proposed, Outcome<RunResult> outcome}) outcomeOf(Entry entry) {
+  ({EntryId proposed, Outcome<ExecResult> outcome}) outcomeOf(Entry entry) {
     final read = readOutcomeOfProposedAction(utf8.decode(entry.body))!;
     return (
       proposed: read.proposed,
-      outcome: Outcome.fromJson(read.result, RunResult.fromJson),
+      outcome: Outcome.fromJson(read.result, ExecResult.fromJson),
     );
   }
 
-  Future<DriverUnitTakeLoop<StartToTake, RunResult>> startTakeLoop(
+  Future<DriverUnitTakeLoop<StartToTake, ExecResult>> startTakeLoop(
     ConfirmsRunner confirmRunner, {
     List<TakeLoopProblem>? problems,
   }) async {
@@ -211,7 +211,7 @@ void main() {
     expect(TakeBody.parse(chain[0].body)!.user, me);
     final read = outcomeOf(chain[1]);
     expect(read.proposed, proposed);
-    final exited = (read.outcome as Ran<RunResult>).output as Exited;
+    final exited = (read.outcome as Ran<ExecResult>).output as Exited;
     expect(exited.exitCode, 0);
     expect(exited.stdout, 'hi\n');
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -232,7 +232,7 @@ void main() {
       );
       final chain = await chainAfter(decision, 2);
       final exited =
-          (outcomeOf(chain[1]).outcome as Ran<RunResult>).output as Exited;
+          (outcomeOf(chain[1]).outcome as Ran<ExecResult>).output as Exited;
       expect(exited.exitCode, 0);
       expect(
         File(exited.stdout.trim()).resolveSymbolicLinksSync(),
@@ -269,8 +269,8 @@ void main() {
     expect(chain[1].previous, earlier);
     final read = outcomeOf(chain[1]);
     expect(read.proposed, proposed);
-    expect(read.outcome, isA<StoppedPartway<RunResult>>());
-    expect((read.outcome as StoppedPartway<RunResult>).done, isNull);
+    expect(read.outcome, isA<StoppedPartway<ExecResult>>());
+    expect((read.outcome as StoppedPartway<ExecResult>).done, isNull);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(File('${root.path}/ran').existsSync(), isFalse);
   });

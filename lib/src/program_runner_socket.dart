@@ -29,7 +29,7 @@ final class ProgramRunnerSocket
   /// without its [Finished] is [StoppedPartway] with what was done unknown:
   /// the program may have started and may still be running.
   @override
-  Future<Outcome<RunResult>> runProgram(
+  Future<Outcome<ExecResult>> runProgram(
     ProgramName program,
     Args args, {
     required void Function(Printed printed) report,
