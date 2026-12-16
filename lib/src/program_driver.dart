@@ -221,7 +221,7 @@ final class ProgramDriver {
   /// Once it prints more than [maxOutputBytes] on either channel, the
   /// executor kills it with its group, and it ends [Killed], keeping what it
   /// printed up to that many bytes on each, cut where a character ends.
-  Future<Outcome<ExecResult>> _run(
+  Future<Outcome<RunResult>> _run(
     ProgramName program,
     Args args, {
     required void Function(Printed printed) report,
@@ -256,7 +256,7 @@ final class ProgramDriver {
     return _outcome(start);
   }
 
-  Outcome<ExecResult> _outcome(executor.ExecStart start) => switch (start) {
+  Outcome<RunResult> _outcome(executor.ExecStart start) => switch (start) {
     executor.ExecStarted(:final result) => Ran(switch (result.whyKilled) {
       executor.KilledForSilence(:final quiet) => Killed(
         'printed nothing for ${quiet.inSeconds}s',

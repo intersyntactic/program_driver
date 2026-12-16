@@ -70,7 +70,7 @@ void main() {
   /// Asks the driver to run [program], passing on each [Printed] to [report]
   /// as it comes: the outcome, or null when the driver hangs up before it
   /// sends one.
-  Future<Outcome<ExecResult>?> runProgram(
+  Future<Outcome<RunResult>?> runProgram(
     ProgramName program,
     Args args, {
     required void Function(Printed printed) report,
@@ -113,7 +113,7 @@ void main() {
       ),
       report: reported.add,
     );
-    final exited = (out as Ran<ExecResult>).output as Exited;
+    final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 3);
     expect(exited.stdout, 'a\n');
     expect(exited.stderr, 'in');
@@ -153,7 +153,7 @@ void main() {
   test('kills a program that runs past its timeout', () async {
     await start(timeout: const Duration(seconds: 1));
     final out = await runProgram(sh, Args(['-c', 'sleep 30']), report: (_) {});
-    expect((out as Ran<ExecResult>).output, isA<Killed>());
+    expect((out as Ran<RunResult>).output, isA<Killed>());
   });
 
   test('says a program ended by a signal it did not send was killed, '
@@ -164,7 +164,7 @@ void main() {
       Args(['-c', r'echo before; kill -9 $$']),
       report: (_) {},
     );
-    final killed = (out as Ran<ExecResult>).output as Killed;
+    final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'ended by signal 9');
     expect(killed.stdout, 'before\n');
   });
@@ -221,7 +221,7 @@ void main() {
     final out = await run;
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
     expect(
-      ((out as Ran<ExecResult>).output as Killed).why,
+      ((out as Ran<RunResult>).output as Killed).why,
       'killed as the program driver stopped',
     );
     expect(File('${root.path}/survived').existsSync(), isFalse);
@@ -317,7 +317,7 @@ void main() {
   });
 
   /// Runs `sh -c [script]`, returning its outcome and what it reported.
-  Future<(Outcome<ExecResult>, List<Printed>)> runSh(String script) async {
+  Future<(Outcome<RunResult>, List<Printed>)> runSh(String script) async {
     final reported = <Printed>[];
     final out = await runProgram(
       sh,
@@ -340,7 +340,7 @@ void main() {
       'printf 0123456789abcdef; sleep 30; touch survived',
     );
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
-    final killed = (out as Ran<ExecResult>).output as Killed;
+    final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'printed more than 10 bytes on stdout');
     expect(killed.stdout, '0123456789');
     expect(printed(reported, Channel.stdout), '0123456789');
@@ -350,7 +350,7 @@ void main() {
   test('lets a program print exactly its limit', () async {
     await start(maxOutputBytes: 10);
     final (out, _) = await runSh('printf 0123456789');
-    final exited = (out as Ran<ExecResult>).output as Exited;
+    final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 0);
     expect(exited.stdout, '0123456789');
   });
@@ -359,7 +359,7 @@ void main() {
     // `a` is one byte and `é` two, so four bytes end inside the second `é`.
     await start(maxOutputBytes: 4);
     final (out, reported) = await runSh('printf aéé');
-    final killed = (out as Ran<ExecResult>).output as Killed;
+    final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.stdout, 'aé');
     expect(printed(reported, Channel.stdout), 'aé');
   });
@@ -367,7 +367,7 @@ void main() {
   test('holds stderr to the same limit', () async {
     await start(maxOutputBytes: 10);
     final (out, reported) = await runSh('printf 0123456789abcdef >&2');
-    final killed = (out as Ran<ExecResult>).output as Killed;
+    final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'printed more than 10 bytes on stderr');
     expect(killed.stderr, '0123456789');
     expect(printed(reported, Channel.stderr), '0123456789');

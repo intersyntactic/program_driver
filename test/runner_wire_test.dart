@@ -131,7 +131,7 @@ void main() {
       final reply = RunnerReply.fromJson(
         JsonValue.decode(lines.finishedStopped),
       );
-      final stopped = (reply as Finished).outcome as StoppedPartway<ExecResult>;
+      final stopped = (reply as Finished).outcome as StoppedPartway<RunResult>;
       expect(stopped.done, isNull);
     });
 
