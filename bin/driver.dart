@@ -5,7 +5,6 @@
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
 ///       DRIVER_NAME=program-driver-suit-3 \
-///       TRAJECTORY_WEARING_SUIT=<trajectory> \
 ///       PROGRAM_RUNNER_SOCKET=/run/program/suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
@@ -15,19 +14,13 @@
 /// never runs a program itself. `INVOCATION_ID` is systemd's, set for
 /// every unit it starts.
 ///
-/// `TRAJECTORY_WEARING_SUIT` is the trajectory the deck chief started the
-/// unit for, 64 lower-case hex digits. It takes only the runs allowed on
-/// that trajectory, for the whole life of the process, and skips one
-/// allowed on any other with no outcome.
-///
 /// Its suit is the runner's: it connects to `PROGRAM_RUNNER_SOCKET`,
 /// confirms the listener is the main process of the suit's runner unit,
 /// and reads the suit from the user the kernel names. `DRIVER_NAME` and the
 /// driver's own user are only checked against that suit's driver: either
 /// one naming another exits 78.
 ///
-/// Exits 78 when it cannot start as configured (including without
-/// `TRAJECTORY_WEARING_SUIT`), on a machine that can never
+/// Exits 78 when it cannot start as configured, on a machine that can never
 /// confirm a runner (no pidfd of a peer, no `systemctl`), or when the
 /// logbook refuses its serving entry or its subscription: a restart would
 /// not change any of them. Exits 75 when the runner can't be reached,
@@ -53,7 +46,6 @@ import 'package:is_program_driver/src/runner_wire.dart' show Installed;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
-import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -61,15 +53,6 @@ Future<void> main() async {
   final run =
       UnitRun.fromEnvironment(env) ??
       _fail('INVOCATION_ID is not a run id (${env['INVOCATION_ID']})');
-  final wornBy =
-      TrajectoryId.parse(
-        env['TRAJECTORY_WEARING_SUIT'] ??
-            _fail('TRAJECTORY_WEARING_SUIT is not set'),
-      ) ??
-      _fail(
-        'TRAJECTORY_WEARING_SUIT is not a trajectory '
-        '(${env['TRAJECTORY_WEARING_SUIT']})',
-      );
   final [runnerSocket, readSocket, writeSocket] = [
     for (final name in [
       'PROGRAM_RUNNER_SOCKET',
@@ -112,7 +95,6 @@ Future<void> main() async {
     user: user,
     programsFolder: installed.folder,
     installedPrograms: installed.programs,
-    wornBy: wornBy,
   );
 
   final reader = LogbookReader(readSocket);

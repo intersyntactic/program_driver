@@ -12,7 +12,7 @@ For r4.
   is_driver_version_check ^0.10.0, is_unix_socket_user_check ^0.5.0 and
   is_executor ^0.6.4.
 - **Breaking:** the driver reads the flight director's decisions through
-  is_flight_director_entries ^0.1.0, in place of is_airlock_api. It takes
+  is_flight_director_entries ^0.2.0, in place of is_airlock_api. It takes
   `flight-director-decision-on-action` entries (an `AllowedRun`), not
   `airlock-decision-on-action`, so it deploys with a flight director that
   writes them.
@@ -24,10 +24,10 @@ For r4.
   symlinks followed as the runner read it, so every allow names files of
   the release the runner started on, not whatever `current` points at
   later.
-- **Breaking:** the driver needs `TRAJECTORY_WEARING_SUIT`, the trajectory
-  the deck chief started the unit for (64 lower-case hex), and exits 78
-  without it. It takes only allows decided on that trajectory; one decided
-  on another is skipped with no outcome and a line on stderr naming both.
+- **Breaking:** the driver takes every allow to its suit's driver,
+  whichever trajectory it was decided on. It deploys with is_logbook
+  0.17.2, which refuses a take, or an outcome of one, once the suit is
+  assigned to a later trajectory.
 - A program may print text JSON can't hold: a lone surrogate, or a
   noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
   of each such character, in every piece of output it reports, in the

@@ -1,21 +1,16 @@
 import 'dart:convert';
-import 'dart:io' show stderr;
 
-import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart'
     show
         AllowedRun,
         FlightDirectorDecisionOnAction,
         ForThisDriver,
-        NotForThisDriver,
-        NotForThisWearing,
-        SuitDriverWornBy;
+        NotForThisDriver;
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
-import 'package:is_node_vocabulary/is_node_vocabulary.dart'
-    show EntryId, TrajectoryId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
@@ -61,8 +56,6 @@ final class StartTakeEntries
     required this.user,
     required ProgramsFolder programsFolder,
     required Iterable<ProgramName> installedPrograms,
-    required this.wornBy,
-    this.onAllowOfAnotherWearing = writeAllowOfAnotherWearingToStderr,
   }) : driver = runner.driver,
        _serving = ProgramDriverProcessServing(
          suit: runner.suit,
@@ -72,16 +65,6 @@ final class StartTakeEntries
        );
 
   final ProgramDriver driver;
-
-  /// The trajectory the deck chief started this process for: the only one
-  /// whose allows it takes.
-  final TrajectoryId wornBy;
-
-  /// Told of each allow to this driver decided on a trajectory other than
-  /// [wornBy], which is skipped with no outcome: one decided late, or read
-  /// again from an earlier wearing.
-  final void Function(ObjectId decision, TrajectoryId decidedFor)
-  onAllowOfAnotherWearing;
 
   /// The user this process runs as, which every take names.
   final UserId user;
@@ -99,20 +82,19 @@ final class StartTakeEntries
     Kind.outcomeOfProposedAction,
   };
 
-  /// A [FormatException] for a decision that can't be read, or an allow to
-  /// this driver that isn't a run, which the take loop reports and skips.
+  /// Every allow to this driver, whichever trajectory it was decided on:
+  /// the logbook refuses a take, or an outcome, once this suit is assigned
+  /// to a later trajectory. A [FormatException] for a decision that can't be
+  /// read, or an allow to this driver that isn't a run, which the take loop
+  /// reports and skips.
   @override
   StartToTake? allowed(Entry entry) {
     if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
     return switch (FlightDirectorDecisionOnAction.readForDriver(
       entry.body,
-      SuitDriverWornBy.program(driver, wornBy: wornBy),
+      driver,
     )) {
       NotForThisDriver() => null,
-      NotForThisWearing(:final decidedFor) => () {
-        onAllowOfAnotherWearing(entry.id, decidedFor);
-        return null;
-      }(),
       ForThisDriver(
         entry: FlightDirectorDecisionOnAction(:final proposed),
         allow: final AllowedRun allow,
@@ -175,14 +157,4 @@ DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   write: write,
   perform: (start) => runner.runFile(start.file, start.args, report: (_) {}),
   onProblem: onProblem,
-);
-
-/// Writes one line to stderr naming the skipped [decision], the trajectory
-/// it was decided on, and that it was not taken.
-void writeAllowOfAnotherWearingToStderr(
-  ObjectId decision,
-  TrajectoryId decidedFor,
-) => stderr.writeln(
-  'skipped decision ${decision.hex}: allowed on trajectory '
-  '${decidedFor.hex}, which does not wear this suit; no outcome written',
 );

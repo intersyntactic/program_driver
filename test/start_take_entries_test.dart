@@ -41,24 +41,6 @@ void main() {
   late ServerSocket listener;
   late StartTakeEntries entries;
 
-  /// Entries of a process the deck chief started for [wornBy], telling
-  /// [skipped] of each allow of another wearing.
-  Future<StartTakeEntries> entriesWornBy(
-    TrajectoryId wornBy, {
-    List<(ObjectId, TrajectoryId)>? skipped,
-  }) async => StartTakeEntries(
-    runner: await runnerOf(suit1, File('${dir.path}/s')),
-    run: run,
-    user: me,
-    programsFolder: testProgramsFolder,
-    installedPrograms: [sh],
-    wornBy: wornBy,
-    onAllowOfAnotherWearing: (decision, decidedFor) {
-      if (skipped == null) fail('skipped $decision');
-      skipped.add((decision, decidedFor));
-    },
-  );
-
   setUp(() async {
     dir = Directory('/tmp').createTempSync('ste');
     listener = await ServerSocket.bind(
@@ -66,7 +48,13 @@ void main() {
       0,
     );
     listener.listen((_) {});
-    entries = await entriesWornBy(trajectory);
+    entries = StartTakeEntries(
+      runner: await runnerOf(suit1, File('${dir.path}/s')),
+      run: run,
+      user: me,
+      programsFolder: testProgramsFolder,
+      installedPrograms: [sh],
+    );
   });
 
   tearDown(() async {
@@ -110,17 +98,20 @@ void main() {
     );
   });
 
-  test('a run allowed on another trajectory is not, and is told of', () async {
-    // The control: the same decision is one to take for its own trajectory.
-    final allowed = decision(suit1);
-    expect(entries.allowed(allowed), isNotNull);
-    final skipped = <(ObjectId, TrajectoryId)>[];
-    final later = await entriesWornBy(
-      TrajectoryId.parse('a2' * 32)!,
-      skipped: skipped,
+  test('a run allowed on any trajectory is one to take: the logbook, not '
+      'the driver, refuses one once its suit is assigned to another', () {
+    final elsewhere = decidedStart(
+      sh,
+      Args.parse(['-c', 'true'])!,
+      trajectory: TrajectoryId.parse('a2' * 32)!,
+      suit: suit1,
     );
-    expect(later.allowed(allowed), isNull);
-    expect(skipped, [(allowed.id, trajectory)]);
+    expect(
+      entries.allowed(
+        entryOf(Kind.flightDirectorDecisionOnAction, elsewhere.body),
+      ),
+      isNotNull,
+    );
   });
 
   test('an entry of another kind is not', () {

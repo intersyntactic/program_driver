@@ -214,7 +214,6 @@ void main() {
         user: me,
         programsFolder: programsFolder,
         installedPrograms: [sh],
-        wornBy: trajectory,
       ),
       subscribe: reader.subscribe,
       write: writer.write,

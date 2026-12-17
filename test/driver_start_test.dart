@@ -29,7 +29,6 @@ void main() {
       'HOME': Platform.environment['HOME']!,
       'DRIVER_NAME': 'program-driver-suit-1',
       'INVOCATION_ID': '0123456789abcdef0123456789abcdef',
-      'TRAJECTORY_WEARING_SUIT': 'a1' * 32,
       'PROGRAM_RUNNER_SOCKET': '${dir.path}/run.sock',
       'LOGBOOK_READ_SOCKET': '${dir.path}/r.sock',
       'LOGBOOK_WRITE_SOCKET': '${dir.path}/w.sock',
@@ -42,7 +41,6 @@ void main() {
     for (final name in [
       'DRIVER_NAME',
       'INVOCATION_ID',
-      'TRAJECTORY_WEARING_SUIT',
       'PROGRAM_RUNNER_SOCKET',
       'LOGBOOK_READ_SOCKET',
       'LOGBOOK_WRITE_SOCKET',
@@ -50,17 +48,6 @@ void main() {
       final r = await startDriver({...configured}..remove(name));
       expect(r.code, 78, reason: name);
       expect(r.stderr, contains(name));
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
-
-  test('exits 78 when TRAJECTORY_WEARING_SUIT names no trajectory', () async {
-    for (final value in ['a1', 'A1' * 32, '', 'zz' * 32]) {
-      final r = await startDriver({
-        ...configured,
-        'TRAJECTORY_WEARING_SUIT': value,
-      });
-      expect(r.code, 78, reason: value);
-      expect(r.stderr, contains('is not a trajectory'), reason: value);
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
