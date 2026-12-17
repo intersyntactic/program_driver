@@ -34,7 +34,7 @@ only because of that folder:
   the socket.
 
 A second problem is separate from the socket: a program's leftover
-processes can outlive its run. The runner lives as long as the wearing,
+processes can outlive its run. The runner lives as long as the assignment,
 and so can anything a program leaves behind. Infra saw
 `program-open@suit-N` still running after its trajectory ended (18-24
 Nov).
@@ -43,7 +43,7 @@ Nov).
 
 Systemd holds the socket and runs each program in its own unit.
 
-For each suit, and each way of wearing it, infra installs a socket and a
+For each suit, and each network mode, infra installs a socket and a
 run template. The contained pair for `suit-1`:
 
 ```ini
@@ -59,7 +59,7 @@ SocketUser=root
 SocketGroup=program-driver-suit-1
 SocketMode=0660
 DirectoryMode=0755
-ExecStartPre=<the one-way-at-a-time guard, see "Wearing a suit">
+ExecStartPre=<the one-way-at-a-time guard, see "Assigning a suit">
 
 # program-contained-suit-1@.service
 [Unit]
@@ -197,7 +197,7 @@ process non-dumpable protects exactly it.
 
 Signals between runs of one suit stay possible; see "Named tradeoffs".
 
-## A run lives only as long as its driver and its wearing
+## A run lives only as long as its driver and its assignment
 
 A run ends in three ways besides finishing, and each is an edge in the
 unit files, not a check:
@@ -212,7 +212,7 @@ unit files, not a check:
   would also start the driver if a run started without one. Only the
   driver connects, so that can't happen, and `After=` keeps a run from
   starting before its driver is up.
-- **The wearing ends.** `StopPropagatedFrom=` the socket stops every run
+- **The assignment ends.** `StopPropagatedFrom=` the socket stops every run
   when the socket stops, in the same job. `After=` the socket orders that
   job so the socket is inactive only once its runs have stopped.
 
@@ -230,22 +230,22 @@ per-connection unit's instance name is the connection's
 whose `User=%i` named no user and failed with exit 217.
 
 So infra's deploy writes a socket and a run template for each suit and
-each way of wearing it, from one template of its own. It already fills in
+each network mode, from one template of its own. It already fills in
 per-box values (the open units' own public address walls), and the suits
 are a fixed list on each box.
 
-## Wearing a suit
+## Assigning a suit
 
-The socket is the wearing. It holds its drivers, and they hold it.
+The socket is the assignment. It holds its drivers, and they hold it.
 
-- **Putting the suit on** starts `program-contained-suit-N.socket` or
+- **Assigning the suit** starts `program-contained-suit-N.socket` or
   `program-open-suit-N.socket`. Its `BindsTo=` starts the program driver
   and the file driver. Its `ExecStartPre=` guard refuses loudly while any
   of these is active, activating or deactivating: the other mode's socket,
   `suit-wipe@suit-N`, or any unit in `program-runs-suit-N.slice`. The last
-  one catches a run of the old wearing that is still stopping, such as one
+  one catches a run of the old assignment that is still stopping, such as one
   stuck in uninterruptible sleep past its stop timeout.
-- **Taking it off** is one stop of the socket. `StopPropagatedFrom=` ends
+- **Releasing it** is one stop of the socket. `StopPropagatedFrom=` ends
   its runs in the same job, and the drivers' `BindsTo=` the socket stops
   them. No second step can fail to arrive.
 - **A socket that fails** (a trigger limit, a lost listening fd) stops both
@@ -253,9 +253,9 @@ The socket is the wearing. It holds its drivers, and they hold it.
   every run. `PartOf=` and `StopPropagatedFrom=` follow only a stop job,
   not a failure.
 - **A driver that exits** takes the socket down with it, through
-  `BindsTo=`, so a wearing whose driver died (exit 78, or a crash) shows as
-  off rather than as a socket nobody takes from. The drivers are
-  `Restart=no`: the one thing restarted is the wearing, by starting the
+  `BindsTo=`, so an assignment whose driver died (exit 78, or a crash) shows as
+  stopped rather than as a socket nobody takes from. The drivers are
+  `Restart=no`: the one thing restarted is the assignment, by starting the
   socket again. A driver that also restarted itself would fight the
   socket's bond to it.
 - **Wiping** keeps its loud refusal. `suit-wipe@` refuses while either
@@ -266,7 +266,7 @@ The socket is the wearing. It holds its drivers, and they hold it.
   process still uses. `CollectMode=inactive-or-failed` keeps a failed run
   from staying in the slice and blocking the next wipe.
 
-The wear and wipe guards can't both pass. Each unit is activating before
+The socket and wipe guards can't both pass. Each unit is activating before
 its own `ExecStartPre=` runs, and each guard counts the other as busy
 while it's activating. If the socket's guard runs first and sees the wipe
 inactive, the wipe isn't activating yet. Its guard runs later and sees the
@@ -280,8 +280,8 @@ the socket alone 2, both refused 6, both ran 0. The six double refusals
 are the interleaving the argument predicts, so the race really happened.
 
 Round 2 proposed `Conflicts=` from the wipe to both sockets instead. That
-would make a wipe quietly take off a worn suit, which is the quiet stop
-today's unit comment rejects for the two modes. A wipe during a wearing is
+would make a wipe quietly release an assigned suit, which is the quiet stop
+today's unit comment rejects for the two modes. A wipe during an assignment is
 a caller's mistake, and a loud refusal says so.
 
 `trajectory_runner` starts and stops the sockets as it does today's units,
@@ -372,18 +372,18 @@ connection and closes it straight away. With `Starting` that's an honest
 `NothingRan`, but it would still burn a start that only had to wait. With
 the socket's limit out of reach, the two numbers never have to agree.
 
-## A release during a wearing
+## A release during an assignment
 
 The run files name the release directory, not
 `/opt/intersyntactic-suits/current`, in three places: `ExecStart=`,
 `PROGRAM_START_PROGRAMS`, and the open file's `resolv.conf` bind. So the
 driver's announced programs and every run's binary come from one release.
 
-A deploy during a wearing stops the socket first. That one job closes
+A deploy during an assignment stops the socket first. That one job closes
 admission, ends the runs and stops both drivers. Then it rewrites the
 files, reloads systemd and starts the socket again. A reload before the
 stop would let the next run use the new files while the old driver still
-announced the old programs. If the start fails, the suit is left off,
+announced the old programs. If the start fails, the suit's socket is left stopped,
 loudly.
 
 **Seen:** with a run in flight on release r1, a stop, rewrite, reload and
@@ -407,7 +407,7 @@ them. What it does rely on: output caps, `NothingRan` versus
   are the same ones, moved into the run template, and listed above.
 - **No longer possible:** a program taking over the socket; a descendant
   that stays in the run's cgroup outliving its run, its driver or its
-  wearing; a run of a wearing that has ended; a sibling run reaching into
+  assignment; a run of an assignment that has ended; a sibling run reaching into
   `program_start` through `ptrace`, `pidfd_getfd` or `process_vm_*`;
   `program_start`'s stray output reaching the wire.
 - **Unchanged:** the connected fd is kept from the program by pipes and
@@ -422,17 +422,17 @@ The airlock's trust is unchanged: it never connects to this socket.
   it belongs to the suit design, not this one. A signal can end a run,
   but it can't forge its outcome.
 - **A go is used only by the trajectory it was decided for.** An allow
-  decided during a contained wearing could otherwise run under a later
+  decided during a contained assignment could otherwise run under a later
   open one, with more network than when it was decided. The flight
   director's read refuses that: the driver reads an allow only by naming
-  the trajectory wearing its suit (from the deck chief's users-assigned
+  the trajectory its suit is assigned to (from the deck chief's users-assigned
   entry), and an allow decided for any other trajectory reads as not for
-  this wearing. A trajectory never changes its network mode (Nick, 17
-  Dec), so one trajectory is one wearing mode. The cost is that a go left
+  this assignment. A trajectory never changes its network mode (Nick, 17
+  Dec), so one trajectory is one network mode. The cost is that a go left
   untaken when its trajectory ends never runs.
 - **The drivers don't restart themselves.** A driver crash ends the
-  wearing, and `trajectory_runner` puts the suit on again. Today's
-  `Restart=on-failure` hid a crash from the wearing. Here the crash shows.
+  assignment, and `trajectory_runner` starts the suit's socket again. Today's
+  `Restart=on-failure` hid a crash from the assignment. Here the crash shows.
 
 ## Open
 
@@ -448,7 +448,7 @@ The airlock's trust is unchanged: it never connects to this socket.
 - **Infra (infra-57):** generate the socket and run files per suit and
   mode from one template, naming the release directory in all three
   places; retire `program-contained@`/`program-open@` as services; move
-  the wear and wipe guards and add the slice to both; make the drivers
+  the socket and wipe guards and add the slice to both; make the drivers
   `Restart=no`, bound to the socket and it to them; move the polkit rule
   to the socket names; change the drivers' groups; deploy by
   stopping, rewriting, reloading and starting the socket; check at deploy

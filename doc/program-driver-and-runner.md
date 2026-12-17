@@ -14,7 +14,7 @@ program the driver starts runs as the driver's user, in the driver's unit.
 So if one process both took work and started programs, the agent's `sh`
 would pass every check the logbook makes. It could write the outcome of a
 take before the driver did, and it could read the pool's chains, which
-include earlier wearers' starts.
+include starts from earlier assignments.
 
 Under (a), the user the logbook trusts never runs the agent's code:
 
@@ -78,8 +78,8 @@ the driver:
    process that called `listen`. This is the same read
    `driver_release.dart` already does from the airlock's side;
 2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
-   with `systemctl show`. Exactly one may be active, since a suit is worn
-   one way at a time;
+   with `systemctl show`. Exactly one may be active, since a suit is assigned
+   in one network mode at a time;
 3. compares the two pids, and only **then** checks the pidfd is still
    alive. A pid can be reused, but a pidfd can't: if the listener died
    before `MainPID` was read, step 3's liveness check sees it dead;
@@ -201,7 +201,7 @@ which restarts both processes.
 
 ## Lifecycle
 
-The driver should run only while the suit is worn. Otherwise it could take
+The driver should run only while the suit is assigned. Otherwise it could take
 an allow when no runner is up and could only answer `NothingRan`. Infra
 starts it from both runner units (`Wants=`) and stops it with them
 (`PartOf=`), as `file-driver@` is already tied in. Its serving entry is
@@ -244,7 +244,7 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
 - **The airlock has the rebinding gap today, in production.**
   `checkDriverRelease` checks user `suit-N` and the release slice, and a
   program that outlives its run passes both. It would then receive every
-  later start in that wearing. The executor's command parent is a
+  later start in that assignment. The executor's command parent is a
   subreaper and sweeps orphans, but nobody has confirmed that every
   leftover is killed after a run that ends normally, so treat the gap as
   open. The cheapest patch is the same `MainPID` check in the airlock's
