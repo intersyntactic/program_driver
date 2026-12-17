@@ -32,6 +32,62 @@ import 'system_program.dart';
 ///
 /// A run reaches it only once the flight director has decided and recorded
 /// it, so it asks nobody.
+/// One program started: what it prints on each channel as it prints it,
+/// what became of it, and a kill of its group that completes once [result]
+/// has.
+typedef ProgramRun = ({
+  Stream<String> stdout,
+  Stream<String> stderr,
+  Future<executor.ExecStart> result,
+  Future<void> Function() kill,
+});
+
+/// Starts the program at [path] with [args], in a folder under [root],
+/// killed with its group past [timeout], or past [quiet] without printing
+/// once it has printed, or once it prints more than [maxOutputBytes] on
+/// either channel.
+typedef StartsProgram = ProgramRun Function(
+  String path,
+  Args args, {
+  required Directory root,
+  required Duration timeout,
+  required Duration? quiet,
+  required int maxOutputBytes,
+});
+
+/// [StartsProgram] through the executor, whose consent is already given: a
+/// run reaches the runner only once the flight director's decision is
+/// recorded, and asking again would put a decided run to the person a
+/// second time.
+ProgramRun startWithTheExecutor(
+  String path,
+  Args args, {
+  required Directory root,
+  required Duration timeout,
+  required Duration? quiet,
+  required int maxOutputBytes,
+}) {
+  final running =
+      executor.Executor(
+        root: root,
+        consent: (_) async => true,
+        timeout: timeout,
+      ).start(
+        [path, ...args.args],
+        input: args.stdin,
+        workingSubdir: args.inFolder,
+        quiet: quiet,
+        maxOutputBytes: maxOutputBytes,
+        taps: executor.ExecTaps.none,
+      );
+  return (
+    stdout: running.stdout,
+    stderr: running.stderr,
+    result: running.result,
+    kill: running.kill,
+  );
+}
+
 final class ProgramDriver {
   ProgramDriver._(
     this.root,
@@ -42,6 +98,7 @@ final class ProgramDriver {
     this._socketUserCheck,
     this._socket,
     this._server,
+    this._startProgram,
   );
 
   final Directory root;
@@ -67,7 +124,9 @@ final class ProgramDriver {
   final ServerSocket _server;
 
   /// The runs not yet finished, each able to kill its program's group.
-  final _running = <executor.Running>{};
+  final _running = <ProgramRun>{};
+
+  final StartsProgram _startProgram;
 
   /// Set as [close] begins. A request still arriving then is answered
   /// without a start, so no program begins after [close] took its list.
@@ -84,7 +143,7 @@ final class ProgramDriver {
   /// socket is made readable and writable by its group, the suit's own,
   /// which is how the program driver's user reaches it; a socket file nothing
   /// listens on is replaced. A connection whose user [socketUserReader]
-  /// cannot read is turned away.
+  /// cannot read is turned away. Each program is started by [startProgram].
   static Future<ProgramDriver> start({
     required Directory root,
     required InstalledPrograms programs,
@@ -94,6 +153,7 @@ final class ProgramDriver {
     Duration? quiet,
     int maxOutputBytes = defaultMaxOutputBytes,
     SocketUserReader? socketUserReader,
+    StartsProgram startProgram = startWithTheExecutor,
   }) async {
     final server = await _bind(socket);
     final chmodProgram = SystemProgram.chmod.find();
@@ -115,6 +175,7 @@ final class ProgramDriver {
       SocketUserCheck.only(caller, reader: socketUserReader),
       socket,
       server,
+      startProgram,
     );
     driver._server.listen(driver._serve);
     return driver;
@@ -239,13 +300,6 @@ final class ProgramDriver {
     }
   }
 
-  /// The executor's consent, already given: a run reaches this runner only
-  /// once the flight director's decision is recorded, and asking again would
-  /// put a decided run to the person a second time.
-  static Future<bool> _decidedByTheFlightDirector(
-    executor.ExecRequest _,
-  ) async => true;
-
   /// Reports what the program prints as it prints it, and returns only once
   /// all of it has been reported, so nothing is reported after the outcome.
   ///
@@ -264,21 +318,18 @@ final class ProgramDriver {
     // No await from here to _running.add, so close() either kills this run
     // or this run sees it closing and never starts.
     if (_closing) return const NothingRan('the program runner is stopping');
-    final running =
-        executor.Executor(
-          root: root,
-          consent: _decidedByTheFlightDirector,
-          timeout: timeout,
-        ).start(
-          [path, ...args.args],
-          input: args.stdin,
-          workingSubdir: args.inFolder,
-          quiet: quiet,
-          maxOutputBytes: maxOutputBytes,
-          taps: executor.ExecTaps.none,
-        );
+    final running = _startProgram(
+      path,
+      args,
+      root: root,
+      timeout: timeout,
+      quiet: quiet,
+      maxOutputBytes: maxOutputBytes,
+    );
     _running.add(running);
-    unawaited(running.result.whenComplete(() => _running.remove(running)));
+    // A failed result is answered below; this copy of it is only bookkeeping,
+    // and left unhandled it would end the runner.
+    running.result.whenComplete(() => _running.remove(running)).ignore();
     // Future.wait rethrows the first failure as it was thrown, so an
     // Exception reaches _serve's catch; a record's .wait wraps it in a
     // ParallelWaitError, an Error, which would end the runner.

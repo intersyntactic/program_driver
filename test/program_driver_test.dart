@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
+import 'package:is_executor/is_executor.dart' show ExecStart;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
@@ -38,6 +39,7 @@ void main() {
     Duration timeout = const Duration(seconds: 30),
     int maxOutputBytes = ProgramDriver.defaultMaxOutputBytes,
     SocketUserReader? socketUserReader,
+    StartsProgram startProgram = startWithTheExecutor,
   }) async {
     final driver = await ProgramDriver.start(
       root: root,
@@ -53,6 +55,7 @@ void main() {
       timeout: timeout,
       maxOutputBytes: maxOutputBytes,
       socketUserReader: socketUserReader,
+      startProgram: startProgram,
     );
     addTearDown(driver.close);
     return driver;
@@ -377,6 +380,46 @@ void main() {
     expect(exited.stderr, 'c�d');
     expect(printed(reported, Channel.stdout), 'a�b');
     expect(printed(reported, Channel.stderr), 'c�d');
+    final (again, _) = await runSh('echo still here');
+    expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');
+  });
+
+  test('a run whose result fails with an Exception ends only its own '
+      'connection, and the runner answers the next request', () async {
+    var first = true;
+    await start(
+      startProgram:
+          (
+            path,
+            args, {
+            required root,
+            required timeout,
+            required quiet,
+            required maxOutputBytes,
+          }) {
+            if (!first) {
+              return startWithTheExecutor(
+                path,
+                args,
+                root: root,
+                timeout: timeout,
+                quiet: quiet,
+                maxOutputBytes: maxOutputBytes,
+              );
+            }
+            first = false;
+            return (
+              stdout: const Stream<String>.empty(),
+              stderr: const Stream<String>.empty(),
+              result: Future<ExecStart>.error(
+                const FileSystemException('the run was lost'),
+              ),
+              kill: () async {},
+            );
+          },
+    );
+    final lost = await runProgram(sh, Args(['-c', 'true']), report: (_) {});
+    expect(lost, isNull);
     final (again, _) = await runSh('echo still here');
     expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');
   });
