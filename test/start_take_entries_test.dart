@@ -99,7 +99,7 @@ void main() {
   });
 
   test('a run allowed on any trajectory is one to take: the logbook, not '
-      'the driver, refuses one once its suit is assigned to another', () {
+      'the driver, refuses one once its trajectory has closed', () {
     final elsewhere = decidedStart(
       sh,
       Args.parse(['-c', 'true'])!,

@@ -25,9 +25,10 @@ For r4.
   the release the runner started on, not whatever `current` points at
   later.
 - **Breaking:** the driver takes every allow to its suit's driver,
-  whichever trajectory it was decided on. It deploys with is_logbook
-  0.17.2, which refuses a take, or an outcome of one, once the suit is
-  assigned to a later trajectory.
+  whichever trajectory it was decided on, and no longer reads
+  `TRAJECTORY_WEARING_SUIT`. The logbook (is_logbook 0.17.1 and later)
+  refuses a take once the allow's trajectory has closed, and a suit is
+  assigned to another trajectory only after that.
 - A program may print text JSON can't hold: a lone surrogate, or a
   noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
   of each such character, in every piece of output it reports, in the
