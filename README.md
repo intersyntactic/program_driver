@@ -11,8 +11,8 @@ started for the trajectory run as its suit, so they can do what that user
 can and no more. A suit serves one trajectory at a time, and its home is
 wiped between assignments. The network mode is fixed when the suit is
 assigned: a contained trajectory's driver starts from
-`program-contained@.service`, which cuts the network off, and an open
-trajectory's from `program-open@.service`. Infra keeps the pool of suits.
+`<agency>-program-contained@.service`, which cuts the network off, and an
+open trajectory's from `<agency>-program-open@.service`. Infra keeps the pool of suits.
 Each driver is a wall of its own: it answers only the flight director's
 user, read from the socket as the kernel reports it, never from the
 request.
@@ -83,15 +83,17 @@ It reads its settings from the environment, below.
 
 ## Running it
 
-systemd starts it once per suit, from `program-contained@.service`
-and `program-open@.service` (infra's), which set:
+systemd starts it once per suit, from `<agency>-program-contained@.service`
+and `<agency>-program-open@.service` (infra's, instanced by the suit's
+number), which set:
 
 - `PROGRAM_DRIVER_SOCKET`: where it listens, inside its `RuntimeDirectory`;
   it makes the socket `0660`, so the suit's group, which the airlock's
   user is in, can reach it;
 - `PROGRAM_DRIVER_CALLER`: the one user, by name or id, whose programs it
   runs;
-- `PROGRAM_DRIVER_ROOT`: `/home/%i`; every run's folder must resolve inside it;
+- `PROGRAM_DRIVER_ROOT`: the suit's home, `/home/<agency>-suit-%i`; every
+  run's folder must resolve inside it;
 - `PROGRAM_DRIVER_PROGRAMS`: the box's programs folder, which the box's
   install fills. It is required: without it, or with a folder it will not
   start with, it exits 78;

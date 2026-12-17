@@ -43,11 +43,12 @@ final class StartToTake {
 }
 
 /// The decision, take, serving and outcome entries of one program driver
-/// process: [run] of a unit of the program driver of the suit [runner]
-/// measured, running as [user].
+/// process: [run] of a unit of the program driver whose suit's runner
+/// [runner] confirmed, running as [user].
 ///
-/// The driver is built from the runner the kernel named, never from a name
-/// in configuration, so a unit can't be pointed at another suit's starts.
+/// The driver is built from the users the kernel named for this process and
+/// its runner, never from a name in configuration, so a unit can't be
+/// pointed at another suit's starts.
 final class StartTakeEntries
     implements ReadsAndWritesTakeEntries<StartToTake, RunResult> {
   StartTakeEntries({
@@ -58,7 +59,7 @@ final class StartTakeEntries
     required Iterable<ProgramName> installedPrograms,
   }) : driver = runner.driver,
        _serving = ProgramDriverProcessServing(
-         suit: runner.suit,
+         user: runner.user,
          run: run,
          programsFolder: programsFolder,
          installedPrograms: installedPrograms,

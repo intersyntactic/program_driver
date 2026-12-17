@@ -12,7 +12,7 @@ import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
-    show Suit;
+    show NumberedSuit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:test/test.dart';
@@ -62,7 +62,7 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Entry decision(Suit suit, {DenialReason? refused}) => entryOf(
+  Entry decision(NumberedSuit suit, {DenialReason? refused}) => entryOf(
     Kind.flightDirectorDecisionOnAction,
     decidedStart(
       sh,
@@ -157,6 +157,6 @@ void main() {
   });
 
   test('the driver is built from the runner\'s suit', () {
-    expect(entries.driver, ProgramDriver(suit1));
+    expect(entries.driver, ProgramDriver(driver1));
   });
 }

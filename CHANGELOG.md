@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.10.0
+
+For r4.
+
+- **Breaking:** on is_trajectory_os_user_vocabulary ^0.4.0, where every
+  user name starts with the agency, is_driver_unit_take_loop ^0.9.0 and
+  is_flight_director_entries ^0.3.0 (is_logbook ^0.17.2,
+  is_action_vocabulary ^0.3.0, is_agent_loop_entries ^0.3.0 and
+  is_flight_rules ^0.30.0 for tests).
+- **Breaking:** the driver takes who it is from its own user, as the kernel
+  names it: `<agency>-program-driver-suit-N`, or
+  `<agency>-program-driver-root` on a one-user box. Any other user exits 78
+  before it reaches the runner. It then requires the runner to run as that
+  suit and to be the main process of `<agency>-program-contained@N` or
+  `<agency>-program-open@N` (`@root` on a one-user box), built from the
+  agency and the suit's number. Before, it took its suit from the runner's
+  user and checked its own against it; root carries no agency, so a
+  one-user box can't work that way round.
+- **Breaking, settings:** `DRIVER_NAME` is gone. The driver's own user gives
+  its name; a leftover value is ignored.
+
 ## 0.9.0
 
 For r4.

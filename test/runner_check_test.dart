@@ -5,6 +5,8 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
     show PeerPidfdOpened, PeerPidfdUnreadable, PeerPidfdUnsupported, Pidfd;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_program_driver/src/runner_check.dart';
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show OneUser, ProgramDriverUser;
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -39,29 +41,58 @@ void main() {
   };
 
   group('measure', () {
-    test('names the suit the listener runs as, once it is the main process '
-        'of one of that suit\'s runner units', () async {
-      final asked = <String>[];
-      final m = await measure(
-        RunnerCheck(
-          nameUser: (_) async => 'suit-1',
-          checkPeerProcess: (_, check) => check(7),
-          readMainPid: (unit) async {
-            asked.add(unit.name);
-            return unit.network == NetworkMode.open ? 7 : 0;
-          },
-        ),
-      );
-      expect((m as RunnerConfirmed).suit, suit1);
-      expect(asked, [
-        'program-contained@suit-1.service',
-        'program-open@suit-1.service',
-      ]);
-    });
+    test(
+      'confirms its driver\'s suit\'s runner once the listener runs as '
+      'that suit and is the main process of one of its runner units',
+      () async {
+        final asked = <String>[];
+        final m = await measure(
+          RunnerCheck(
+            driver1,
+            nameUser: (_) async => 'hart-suit-1',
+            checkPeerProcess: (_, check) => check(7),
+            readMainPid: (unit) async {
+              asked.add(unit.name);
+              return unit.network == NetworkMode.open ? 7 : 0;
+            },
+          ),
+        );
+        expect((m as RunnerConfirmed).suit, suit1);
+        expect(m.user, driver1);
+        expect(asked, [
+          'hart-program-contained@1.service',
+          'hart-program-open@1.service',
+        ]);
+      },
+    );
+
+    test(
+      'on a one-user box, confirms root\'s runner by its @root units',
+      () async {
+        final rootDriver = ProgramDriverUser.ofRoot(agency);
+        final asked = <String>[];
+        final m = await measure(
+          RunnerCheck(
+            rootDriver,
+            nameUser: (_) async => 'root',
+            checkPeerProcess: (_, check) => check(7),
+            readMainPid: (unit) async {
+              asked.add(unit.name);
+              return unit.network == NetworkMode.contained ? 7 : 0;
+            },
+          ),
+        );
+        expect((m as RunnerConfirmed).suit, OneUser.root);
+        expect(asked, [
+          'hart-program-contained@root.service',
+          'hart-program-open@root.service',
+        ]);
+      },
+    );
 
     test('refuses a listener that is not its unit\'s main process', () async {
       expect(
-        whyOf(await measure(runnerCheckNaming(suit1, mainPids: [8, 0]))),
+        whyOf(await measure(runnerCheckOf(driver1, mainPids: [8, 0]))),
         contains('not the MainPID 8'),
       );
     });
@@ -75,7 +106,7 @@ void main() {
           [0, 0],
         ]) {
           expect(
-            whyOf(await measure(runnerCheckNaming(suit1, mainPids: pids))),
+            whyOf(await measure(runnerCheckOf(driver1, mainPids: pids))),
             contains('not one'),
           );
         }
@@ -87,7 +118,8 @@ void main() {
         whyOf(
           await measure(
             RunnerCheck(
-              nameUser: (_) async => 'suit-1',
+              driver1,
+              nameUser: (_) async => 'hart-suit-1',
               checkPeerProcess: (_, check) => check(7),
               readMainPid: (unit) async =>
                   unit.network == NetworkMode.open ? null : 7,
@@ -103,7 +135,8 @@ void main() {
         whyOf(
           await measure(
             RunnerCheck(
-              nameUser: (_) async => 'suit-1',
+              driver1,
+              nameUser: (_) async => 'hart-suit-1',
               checkPeerProcess: (_, _) async => 'it ended during the check',
               readMainPid: (_) async => 7,
             ),
@@ -113,62 +146,64 @@ void main() {
       );
     });
 
-    test('refuses a listener running as no suit, or as no user', () async {
-      for (final name in ['airlock', 'program-driver-suit-1', null]) {
-        expect(
-          whyOf(
-            await measure(
-              RunnerCheck(
-                nameUser: (_) async => name,
-                checkPeerProcess: (_, check) => check(7),
-                readMainPid: (_) async => 7,
-              ),
+    test('refuses a listener running as another suit, another agency\'s '
+        'suit, no suit, or no user, before asking systemd anything', () async {
+      for (final name in [
+        'hart-suit-2',
+        'acme-suit-1',
+        'suit-1',
+        'root',
+        'hart-program-driver-suit-1',
+        'airlock',
+      ]) {
+        var asked = false;
+        final why = whyOf(
+          await measure(
+            RunnerCheck(
+              driver1,
+              nameUser: (_) async => name,
+              checkPeerProcess: (_, check) => check(7),
+              readMainPid: (_) async {
+                asked = true;
+                return 7;
+              },
             ),
           ),
-          anyOf(contains('no suit'), contains('names no user')),
         );
-      }
-    });
-  });
-
-  group('confirmsRunnerOf', () {
-    test('passes the suit measured at start, and refuses another', () async {
-      final runner = await runnerOf(suit1, File('${dir.path}/s'));
-      expect(
-        await runnerCheckNaming(suit1).confirmsRunnerOf(runner)(connection),
-        isNull,
-      );
-      expect(
-        await runnerCheckNaming(suit2).confirmsRunnerOf(runner)(connection),
-        "it is suit-2's, not suit-1's",
-      );
-    });
-  });
-
-  group('whyNotNamed', () {
-    test('passes the name of the measured suit\'s program driver', () async {
-      final runner = await runnerOf(suit1, File('${dir.path}/s'));
-      expect(
-        runner.whyNotNamed('DRIVER_NAME', 'program-driver-suit-1'),
-        isNull,
-      );
-    });
-
-    test('refuses another suit\'s driver, another kind of driver, and a '
-        'name that is no driver\'s', () async {
-      final runner = await runnerOf(suit1, File('${dir.path}/s'));
-      for (final name in [
-        'program-driver-suit-2',
-        'file-driver-suit-1',
-        'suit-1',
-        'two words',
-      ]) {
         expect(
-          runner.whyNotNamed('DRIVER_NAME', name),
-          'DRIVER_NAME is $name, but the runner is suit-1\'s, whose driver '
-          'is program-driver-suit-1',
+          why,
+          'it runs as $name, not hart-program-driver-suit-1\'s suit hart-suit-1',
+          reason: name,
         );
+        expect(asked, isFalse, reason: name);
       }
+      expect(
+        whyOf(
+          await measure(
+            RunnerCheck(
+              driver1,
+              nameUser: (_) async => null,
+              checkPeerProcess: (_, check) => check(7),
+              readMainPid: (_) async => 7,
+            ),
+          ),
+        ),
+        contains('names no user'),
+      );
+    });
+  });
+
+  group('confirmsRunner', () {
+    test('passes its own suit\'s runner, and refuses another\'s', () async {
+      expect(await runnerCheckOf(driver1).confirmsRunner(connection), isNull);
+      expect(
+        await runnerCheckOf(
+          driver1,
+          runsAs: 'hart-suit-2',
+        ).confirmsRunner(connection),
+        "it runs as hart-suit-2, not hart-program-driver-suit-1's suit "
+        'hart-suit-1',
+      );
     });
   });
 
@@ -241,10 +276,15 @@ void main() {
     }
   });
 
-  test('RunnerUnit names both of a suit\'s runner units', () {
+  test('RunnerUnit names both of a suit\'s runner units by its agency and '
+      'number, or root', () {
     expect(
-      [for (final u in RunnerUnit.of(suit2)) u.name],
-      ['program-contained@suit-2.service', 'program-open@suit-2.service'],
+      [for (final u in RunnerUnit.of(driver2)) u.name],
+      ['hart-program-contained@2.service', 'hart-program-open@2.service'],
+    );
+    expect(
+      [for (final u in RunnerUnit.of(ProgramDriverUser.ofRoot(agency))) u.name],
+      ['hart-program-contained@root.service', 'hart-program-open@root.service'],
     );
   });
 
