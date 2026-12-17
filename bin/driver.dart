@@ -1,5 +1,6 @@
 /// Runs the program driver: a unit of the driver `program-driver-suit-N`,
-/// which takes the starts the airlock allows that driver from the logbook,
+/// which takes the runs the flight director allows that driver from the
+/// logbook,
 /// has the suit's program runner carry each out, and records its outcome.
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
@@ -34,19 +35,17 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    show ServingRefused;
+    show ServingRefused, UnitRun;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show Pidfd;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
+import 'package:is_program_driver/src/runner_wire.dart' show Installed;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
-import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -80,9 +79,9 @@ Future<void> main() async {
     File(runnerSocket),
     confirmRunner: check.confirmsRunnerOf(runner),
   );
-  final Set<ProgramName> installed;
+  final Installed installed;
   try {
-    installed = await runnerSocketChecked.installedPrograms().timeout(
+    installed = await runnerSocketChecked.installed().timeout(
       const Duration(seconds: 30),
     );
   } on InstalledProgramsUnknown catch (e) {
@@ -94,7 +93,8 @@ Future<void> main() async {
     runner: runner,
     run: run,
     user: user,
-    installedPrograms: installed,
+    programsFolder: installed.folder,
+    installedPrograms: installed.programs,
   );
 
   final reader = LogbookReader(readSocket);

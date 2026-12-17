@@ -1,8 +1,8 @@
-/// Runs the program driver (see `ProgramDriver`), as the suit a trajectory's
-/// agent wears:
+/// Runs the program driver (see `ProgramDriver`), as the suit assigned to a
+/// trajectory:
 ///
 ///     PROGRAM_DRIVER_SOCKET=/run/program/suit-3/driver.sock \
-///       PROGRAM_DRIVER_CALLER=airlock \
+///       PROGRAM_DRIVER_CALLER=program-driver-suit-3 \
 ///       PROGRAM_DRIVER_ROOT=/home/suit-3 \
 ///       PROGRAM_DRIVER_PROGRAMS=/usr/local/lib/intersyntactic/programs \
 ///       dart run is_program_driver:service
@@ -27,7 +27,7 @@ import 'dart:io';
 
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_program_driver/src/system_program.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 
 Future<void> main() async {
   final env = Platform.environment;

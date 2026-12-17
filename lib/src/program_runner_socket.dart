@@ -6,6 +6,7 @@ import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
+import 'allowed_starts.dart' show RunsAllowedFiles;
 import 'runner_wire.dart';
 
 /// Looks at a connection to the runner's socket before anything is sent on
@@ -17,8 +18,7 @@ typedef ConfirmsRunner = Future<String?> Function(Socket connection);
 ///
 /// Every connection is put to [confirmRunner] before a request is sent, so
 /// a process that took the socket's path never sees one.
-final class ProgramRunnerSocket
-    implements RunsPrograms, ListsInstalledPrograms {
+final class ProgramRunnerSocket implements RunsAllowedFiles {
   ProgramRunnerSocket(this.socket, {required this.confirmRunner});
 
   final File socket;
@@ -29,8 +29,8 @@ final class ProgramRunnerSocket
   /// without its [Finished] is [StoppedPartway] with what was done unknown:
   /// the program may have started and may still be running.
   @override
-  Future<Outcome<ExecResult>> runProgram(
-    ProgramName program,
+  Future<Outcome<RunResult>> runFile(
+    AbsoluteProgramPath file,
     Args args, {
     required void Function(Printed printed) report,
   }) async {
@@ -42,7 +42,7 @@ final class ProgramRunnerSocket
         return NothingRan('program runner: $why');
     }
     try {
-      s.add(utf8.encode(jsonEncode(RunProgramRequest(program, args).toJson())));
+      s.add(utf8.encode(jsonEncode(RunFileRequest(file, args).toJson())));
       await s.close();
       await for (final line
           in utf8.decoder.bind(s).transform(const LineSplitter())) {
@@ -71,11 +71,10 @@ final class ProgramRunnerSocket
     }
   }
 
-  /// The programs the runner loaded as it started. Throws
-  /// [InstalledProgramsUnknown] when it can't be reached or confirmed, or
-  /// doesn't answer with them.
-  @override
-  Future<Set<ProgramName>> installedPrograms() async {
+  /// The programs the runner loaded as it started, and the folder it read
+  /// them from. Throws [InstalledProgramsUnknown] when it can't be reached
+  /// or confirmed, or doesn't answer with them.
+  Future<Installed> installed() async {
     final Socket s;
     switch (await _connect()) {
       case _Confirmed(:final socket):
@@ -84,15 +83,13 @@ final class ProgramRunnerSocket
         throw InstalledProgramsUnknown(why);
     }
     try {
-      s.add(
-        utf8.encode(jsonEncode(const ListInstalledProgramsRequest().toJson())),
-      );
+      s.add(utf8.encode(jsonEncode(const ListInstalledRequest().toJson())));
       await s.close();
       final answer = await utf8.decoder.bind(s).join();
       if (answer.isEmpty) {
         throw const InstalledProgramsUnknown('the runner refused this caller');
       }
-      return programNamesFromJson(JsonValue.decode(answer));
+      return installedFromJson(JsonValue.decode(answer));
     } on SocketException catch (e) {
       throw InstalledProgramsUnknown(e.message);
     } on FormatException catch (e) {

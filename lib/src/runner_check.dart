@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_airlock_api/is_airlock_api.dart' show ProgramDriver;
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show
         Exited,
@@ -12,8 +13,10 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
         Reaped,
         Running,
         Unobservable;
-import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
-import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName, UserId;
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show Suit;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'program_runner_socket.dart' show ConfirmsRunner;
@@ -35,24 +38,24 @@ typedef NamesUser = Future<String?> Function(UserId user);
 /// read.
 typedef ReadsMainPid = Future<int?> Function(RunnerUnit unit);
 
-/// How a suit is worn, which picks the one of its two runner units that
-/// runs: with the network closed, or open.
-enum SuitWorn { contained, open }
+/// A suit's network mode, which picks the one of its two runner units that
+/// runs: with the network cut off, or open.
+enum NetworkMode { contained, open }
 
 /// One of a suit's two runner units, as systemd names it. Made only from a
 /// suit, so no other unit's name can reach `systemctl`.
 final class RunnerUnit {
-  const RunnerUnit._(this.suit, this.worn);
+  const RunnerUnit._(this.suit, this.network);
 
   final Suit suit;
-  final SuitWorn worn;
+  final NetworkMode network;
 
-  /// Both of [suit]'s runner units; exactly one runs while it is worn.
+  /// Both of [suit]'s runner units; exactly one runs while it is assigned.
   static List<RunnerUnit> of(Suit suit) => [
-    for (final worn in SuitWorn.values) RunnerUnit._(suit, worn),
+    for (final network in NetworkMode.values) RunnerUnit._(suit, network),
   ];
 
-  String get name => 'program-${worn.name}@${suit.name}.service';
+  String get name => 'program-${network.name}@${suit.name}.service';
 
   @override
   String toString() => name;

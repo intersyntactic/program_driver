@@ -43,8 +43,33 @@ void main() {
       ProgramName.parse('sh')!,
       ProgramName.parse('teams-message')!,
     });
-    expect(installed.pathOf(ProgramName.parse('sh')!), '${programs.path}/sh');
-    expect(installed.pathOf(ProgramName.parse('cat')!), isNull);
+    expect(installed.folder.value, programs.path);
+    expect(
+      installed.installs(AbsoluteProgramPath.parse('${programs.path}/sh')!),
+      isTrue,
+    );
+    expect(
+      installed.installs(AbsoluteProgramPath.parse('${programs.path}/cat')!),
+      isFalse,
+    );
+    expect(installed.installs(AbsoluteProgramPath.parse('/bin/sh')!), isFalse);
+  });
+
+  test('names the folder a link to it resolves to, as at the read', () async {
+    await Link('${programs.path}/sh').create('/bin/sh');
+    final current = await Link('${dir.path}/current').create(programs.path);
+    final installed = InstalledPrograms.read(
+      Directory(current.path),
+      driverUser: me,
+      stat: statWith(),
+    );
+    final other = await Directory('${dir.path}/next').create();
+    await current.update(other.path);
+    expect(installed.folder.value, programs.path);
+    expect(
+      installed.installs(AbsoluteProgramPath.parse('${current.path}/sh')!),
+      isFalse,
+    );
   });
 
   test('an empty folder runs nothing', () {

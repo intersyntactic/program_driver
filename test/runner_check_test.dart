@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show PeerPidfdOpened, PeerPidfdUnreadable, PeerPidfdUnsupported, Pidfd;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_program_driver/src/runner_check.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -48,7 +48,7 @@ void main() {
           checkPeerProcess: (_, check) => check(7),
           readMainPid: (unit) async {
             asked.add(unit.name);
-            return unit.worn == SuitWorn.open ? 7 : 0;
+            return unit.network == NetworkMode.open ? 7 : 0;
           },
         ),
       );
@@ -90,7 +90,7 @@ void main() {
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, check) => check(7),
               readMainPid: (unit) async =>
-                  unit.worn == SuitWorn.open ? null : 7,
+                  unit.network == NetworkMode.open ? null : 7,
             ),
           ),
         ),

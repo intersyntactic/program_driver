@@ -7,6 +7,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_executor/is_executor.dart' as executor;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'installed_programs.dart';
@@ -14,13 +15,14 @@ import 'runner_wire.dart';
 import 'system_program.dart';
 
 /// The program driver: a service on a Unix socket that starts programs under
-/// its root, the suit's home, for the airlock's user alone.
+/// its root, the suit's home, for the suit's program driver user alone.
 ///
-/// A caller connects, sends one [ProgramRequest] as JSON (see
-/// `runner_wire.dart`) and closes its side. For a program to run, the
-/// driver answers one line per [RunnerReply]: a [Reported] for each piece
-/// the program prints, as it prints it, then one [Finished]. Asked which programs are installed, it answers one line,
-/// their names. Then it closes. Who is calling is read from the socket as
+/// A caller connects, sends one [RunnerRequest] as JSON (see
+/// `runner_wire.dart`) and closes its side. For a file to run, which must
+/// be one of its installed programs, the driver answers one line per
+/// [RunnerReply]: a [Reported] for each piece the program prints, as it
+/// prints it, then one [Finished]. Asked which programs are installed, it
+/// answers one line, their folder and names. Then it closes. Who is calling is read from the socket as
 /// the kernel reports it, never from the request.
 ///
 /// It runs as the suit, so a program it starts can do what that suit can and
@@ -29,8 +31,64 @@ import 'system_program.dart';
 /// a process group of its own, and is killed with everything it started when
 /// it runs past [timeout].
 ///
-/// A start reaches it only once the airlock has decided and recorded it, so
-/// it asks nobody.
+/// A run reaches it only once the flight director has decided and recorded
+/// it, so it asks nobody.
+/// One program started: what it prints on each channel as it prints it,
+/// what became of it, and a kill of its group that completes once [result]
+/// has.
+typedef ProgramRun = ({
+  Stream<String> stdout,
+  Stream<String> stderr,
+  Future<executor.ExecStart> result,
+  Future<void> Function() kill,
+});
+
+/// Starts the program at [path] with [args], in a folder under [root],
+/// killed with its group past [timeout], or past [quiet] without printing
+/// once it has printed, or once it prints more than [maxOutputBytes] on
+/// either channel.
+typedef StartsProgram = ProgramRun Function(
+  String path,
+  Args args, {
+  required Directory root,
+  required Duration timeout,
+  required Duration? quiet,
+  required int maxOutputBytes,
+});
+
+/// [StartsProgram] through the executor, whose consent is already given: a
+/// run reaches the runner only once the flight director's decision is
+/// recorded, and asking again would put a decided run to the person a
+/// second time.
+ProgramRun startWithTheExecutor(
+  String path,
+  Args args, {
+  required Directory root,
+  required Duration timeout,
+  required Duration? quiet,
+  required int maxOutputBytes,
+}) {
+  final running =
+      executor.Executor(
+        root: root,
+        consent: (_) async => true,
+        timeout: timeout,
+      ).start(
+        [path, ...args.args],
+        input: args.stdin,
+        workingSubdir: args.inFolder,
+        quiet: quiet,
+        maxOutputBytes: maxOutputBytes,
+        taps: executor.ExecTaps.none,
+      );
+  return (
+    stdout: running.stdout,
+    stderr: running.stderr,
+    result: running.result,
+    kill: running.kill,
+  );
+}
+
 final class ProgramDriver {
   ProgramDriver._(
     this.root,
@@ -41,12 +99,13 @@ final class ProgramDriver {
     this._socketUserCheck,
     this._socket,
     this._server,
+    this._startProgram,
   );
 
   final Directory root;
 
-  /// The programs it runs, found by name in the box's programs folder and
-  /// never on the PATH.
+  /// The programs it runs: files in the box's programs folder, each started
+  /// by its absolute path, never found on the PATH.
   final InstalledPrograms _programs;
 
   /// How long a program may run before its group is killed.
@@ -66,7 +125,9 @@ final class ProgramDriver {
   final ServerSocket _server;
 
   /// The runs not yet finished, each able to kill its program's group.
-  final _running = <executor.Running>{};
+  final _running = <ProgramRun>{};
+
+  final StartsProgram _startProgram;
 
   /// Set as [close] begins. A request still arriving then is answered
   /// without a start, so no program begins after [close] took its list.
@@ -81,9 +142,9 @@ final class ProgramDriver {
   /// Listens on [socket] for the user [caller] alone, starting the
   /// [programs] installed, and no others, in folders under [root]. The
   /// socket is made readable and writable by its group, the suit's own,
-  /// which is how the airlock's user reaches it; a socket file nothing
+  /// which is how the program driver's user reaches it; a socket file nothing
   /// listens on is replaced. A connection whose user [socketUserReader]
-  /// cannot read is turned away.
+  /// cannot read is turned away. Each program is started by [startProgram].
   static Future<ProgramDriver> start({
     required Directory root,
     required InstalledPrograms programs,
@@ -93,6 +154,7 @@ final class ProgramDriver {
     Duration? quiet,
     int maxOutputBytes = defaultMaxOutputBytes,
     SocketUserReader? socketUserReader,
+    StartsProgram startProgram = startWithTheExecutor,
   }) async {
     final server = await _bind(socket);
     final chmodProgram = SystemProgram.chmod.find();
@@ -114,6 +176,7 @@ final class ProgramDriver {
       SocketUserCheck.only(caller, reader: socketUserReader),
       socket,
       server,
+      startProgram,
     );
     driver._server.listen(driver._serve);
     return driver;
@@ -166,7 +229,10 @@ final class ProgramDriver {
       }
       void send(Object? json) =>
           socket.add(utf8.encode('${jsonEncode(json)}\n'));
-      void reply(RunnerReply r) => send(r.toJson());
+      void reply(RunnerReply r) {
+        if (_writable(r) case final json?) send(json);
+      }
+
       if (tooLarge) {
         reply(const Finished(NothingRan('request too large')));
       } else {
@@ -175,6 +241,33 @@ final class ProgramDriver {
       await socket.close();
     } on SocketException {
       socket.destroy();
+    } on Exception catch (e) {
+      // The listen callback's future is dropped, so an exception leaving it
+      // would end the runner and every program it is running. The caller
+      // reads the closed connection as a run that stopped partway.
+      stderr.writeln('ended a connection: $e');
+      socket.destroy();
+    }
+  }
+
+  /// [reply]'s JSON, or, when it can't be written, a reply that can: a
+  /// piece of output is dropped, since the outcome carries all of it, and an
+  /// outcome becomes one that says so.
+  static JsonObject? _writable(RunnerReply reply) {
+    try {
+      return reply.toJson();
+    } on FormatException catch (e) {
+      return switch (reply) {
+        Reported() => null,
+        Finished() => Finished(
+          StoppedPartway(
+            why:
+                'program runner: its outcome could not be written: '
+                '${e.message}',
+            done: null,
+          ),
+        ).toJson(),
+      };
     }
   }
 
@@ -186,9 +279,9 @@ final class ProgramDriver {
     void Function(Object? json) send,
     void Function(RunnerReply) reply,
   ) async {
-    final ProgramRequest request;
+    final RunnerRequest request;
     try {
-      request = programRequestFromJson(JsonValue.decode(utf8.decode(bytes)));
+      request = RunnerRequest.fromJson(JsonValue.decode(utf8.decode(bytes)));
     } on FormatException catch (e) {
       // Infra's deploy proof matches "not a start" on the box, so it changes
       // only together with that proof.
@@ -196,23 +289,22 @@ final class ProgramDriver {
       return;
     }
     switch (request) {
-      case RunProgramRequest(:final program, :final args):
+      case RunFileRequest(:final file, :final args):
         final outcome = await _run(
-          program,
+          file,
           args,
           report: (p) => reply(Reported(p)),
         );
         reply(Finished(outcome));
-      case ListInstalledProgramsRequest():
-        send(programNamesToJson(_programs.names));
+      case ListInstalledRequest():
+        send(
+          installedToJson((
+            folder: _programs.folder,
+            programs: _programs.names,
+          )),
+        );
     }
   }
-
-  /// The executor's consent, already given: a start reaches this driver only
-  /// once the airlock's decision is recorded, and asking again would put a
-  /// decided run to the person a second time.
-  static Future<bool> _decidedByTheAirlock(executor.ExecRequest _) async =>
-      true;
 
   /// Reports what the program prints as it prints it, and returns only once
   /// all of it has been reported, so nothing is reported after the outcome.
@@ -220,84 +312,83 @@ final class ProgramDriver {
   /// Once it prints more than [maxOutputBytes] on either channel, the
   /// executor kills it with its group, and it ends [Killed], keeping what it
   /// printed up to that many bytes on each, cut where a character ends.
-  Future<Outcome<ExecResult>> _run(
-    ProgramName program,
+  Future<Outcome<RunResult>> _run(
+    AbsoluteProgramPath file,
     Args args, {
     required void Function(Printed printed) report,
   }) async {
-    final path = _programs.pathOf(program);
-    if (path == null) {
-      return NothingRan('no program named $program is installed here');
+    if (!_programs.installs(file)) {
+      return NothingRan('$file is not a program installed here');
     }
     // No await from here to _running.add, so close() either kills this run
     // or this run sees it closing and never starts.
     if (_closing) return const NothingRan('the program runner is stopping');
-    final running =
-        executor.Executor(
-          root: root,
-          consent: _decidedByTheAirlock,
-          timeout: timeout,
-        ).start(
-          [path, ...args.args],
-          input: args.stdin,
-          workingSubdir: args.inFolder,
-          quiet: quiet,
-          maxOutputBytes: maxOutputBytes,
-          taps: executor.ExecTaps.none,
-        );
+    final running = _startProgram(
+      file.value,
+      args,
+      root: root,
+      timeout: timeout,
+      quiet: quiet,
+      maxOutputBytes: maxOutputBytes,
+    );
     _running.add(running);
-    unawaited(running.result.whenComplete(() => _running.remove(running)));
-    final (start, _, _) = await (
-      running.result,
-      running.stdout.forEach((t) => report(Printed(Channel.stdout, t))),
-      running.stderr.forEach((t) => report(Printed(Channel.stderr, t))),
-    ).wait;
+    // A failed result is answered below; this copy of it is only bookkeeping,
+    // and left unhandled it would end the runner.
+    running.result.whenComplete(() => _running.remove(running)).ignore();
+    // Future.wait rethrows the first failure as it was thrown, so an
+    // Exception reaches _serve's catch; a record's .wait wraps it in a
+    // ParallelWaitError, an Error, which would end the runner.
+    late final executor.ExecStart start;
+    await Future.wait<void>([
+      running.result.then((s) => start = s),
+      running.stdout.forEach((t) => report(_printed(Channel.stdout, t))),
+      running.stderr.forEach((t) => report(_printed(Channel.stderr, t))),
+    ]);
     return _outcome(start);
   }
 
-  Outcome<ExecResult> _outcome(executor.ExecStart start) => switch (start) {
-    executor.ExecStarted(:final result) => Ran(switch (result.whyKilled) {
-      executor.KilledForSilence(:final quiet) => Killed(
-        'printed nothing for ${quiet.inSeconds}s',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      executor.KilledForTimeout() => Killed(
-        'timed out after ${timeout.inSeconds}s',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      executor.KilledForOutput(:final channel, :final limit) => Killed(
-        'printed more than $limit bytes on ${_channel(channel).name}',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      // Only close() asks for a kill.
-      executor.KilledOnRequest() => Killed(
-        'killed as the program driver stopped',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      null => switch (result.termination) {
-        executor.Signalled(:final signal) => Killed(
-          'ended by signal $signal',
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-        executor.TerminationUnknown() => Killed(
-          'its command parent was lost, so how it ended is not known',
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-        executor.Exited() || null => Exited(
-          result.exitCode,
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-      },
-    }),
-    executor.ExecNotStarted(:final why) => NothingRan(why),
-  };
+  /// A piece of what the program printed, kept as text JSON can hold.
+  static Printed _printed(Channel channel, String text) =>
+      Printed(channel, replaceNonInterchangeCharacters(text));
+
+  /// [start]'s outcome. A program may print anything, so each character JSON
+  /// can't hold in its output, or in why it never started, becomes U+FFFD.
+  Outcome<RunResult> _outcome(executor.ExecStart start) {
+    switch (start) {
+      case executor.ExecNotStarted(:final why):
+        return NothingRan(replaceNonInterchangeCharacters(why));
+      case executor.ExecStarted(:final result):
+        final stdout = replaceNonInterchangeCharacters(result.stdout);
+        final stderr = replaceNonInterchangeCharacters(result.stderr);
+        Killed killed(String why) =>
+            Killed(why, stdout: stdout, stderr: stderr);
+        return Ran(switch (result.whyKilled) {
+          executor.KilledForSilence(:final quiet) => killed(
+            'printed nothing for ${quiet.inSeconds}s',
+          ),
+          executor.KilledForTimeout() => killed(
+            'timed out after ${timeout.inSeconds}s',
+          ),
+          executor.KilledForOutput(:final channel, :final limit) => killed(
+            'printed more than $limit bytes on ${_channel(channel).name}',
+          ),
+          // Only close() asks for a kill.
+          executor.KilledOnRequest() => killed(
+            'killed as the program driver stopped',
+          ),
+          null => switch (result.termination) {
+            executor.Signalled(:final signal) => killed(
+              'ended by signal $signal',
+            ),
+            executor.TerminationUnknown() => killed(
+              'its command parent was lost, so how it ended is not known',
+            ),
+            executor.Exited() ||
+            null => Exited(result.exitCode, stdout: stdout, stderr: stderr),
+          },
+        });
+    }
+  }
 
   static Channel _channel(executor.OutputChannel channel) => switch (channel) {
     executor.OutputChannel.stdout => Channel.stdout,

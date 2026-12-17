@@ -14,7 +14,7 @@ program the driver starts runs as the driver's user, in the driver's unit.
 So if one process both took work and started programs, the agent's `sh`
 would pass every check the logbook makes. It could write the outcome of a
 take before the driver did, and it could read the driver units' chains, which
-include earlier wearers' starts.
+include starts from the suit's earlier assignments.
 
 Under (a), the user the logbook trusts never runs the agent's code:
 
@@ -78,8 +78,8 @@ the driver:
    process that called `listen`. The read is is_driver_version_check's
    `Pidfd`;
 2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
-   with `systemctl show`. Exactly one may be active, since a suit is worn
-   one way at a time;
+   with `systemctl show`. Exactly one may be active, since a suit has one
+   network mode at a time;
 3. compares the two pids, and only **then** checks the pidfd is still
    alive. A pid can be reused, but a pidfd can't: if the listener died
    before `MainPID` was read, step 3's liveness check sees it dead;
@@ -188,9 +188,9 @@ channel, and the logbook is not that channel.
 
 ## The installed list
 
-The driver's serving entry (`driver-process-serving`, is_airlock_api's
+The driver's serving entry (`driver-process-serving`, the take loop's
 `ProgramDriverProcessServing`) carries the programs the runner has
-installed, which is_airlock_api 0.34.0 requires of a program driver. The
+installed, which the take loop requires of a program driver. The
 driver asks the runner once, as it starts, over the same checked socket,
 and a runner that doesn't answer exits it 75. The reader planned is
 trajectory_runner's task 74, a check at a trajectory's start against the
@@ -201,7 +201,7 @@ which restarts both processes.
 
 ## Lifecycle
 
-The driver should run only while the suit is worn. Otherwise it could take
+The driver should run only while the suit is assigned. Otherwise it could take
 an allow when no runner is up and could only answer `NothingRan`. Infra
 starts it from both runner units (`Wants=`) and stops it with them
 (`PartOf=`), as `file-driver@` is already tied in. Its serving entry is
@@ -274,4 +274,4 @@ since `program-driver@suit-1` logs that it is taking starts only after
 confirming its runner by `MainPID`. The pid and liveness reads passed their
 third review round in is_driver_version_check. The serving entry carries the
 installed programs (`ProgramDriverProcessServing.installedPrograms` in
-is_airlock_api).
+is_driver_unit_take_loop).

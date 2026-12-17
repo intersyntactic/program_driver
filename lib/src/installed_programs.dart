@@ -16,15 +16,18 @@ typedef FileOwnership = ({int owner, int mode});
 /// A name is found only as an entry of the folder, never on the PATH, so a
 /// name holding a `/` finds nothing.
 final class InstalledPrograms {
-  InstalledPrograms._(this._entries);
+  InstalledPrograms._(this.folder, this.names);
 
-  final Map<ProgramName, String> _entries;
+  /// The folder the programs were read from, with its symlinks followed, so
+  /// a deploy that repoints a link to it later changes nothing here.
+  final ProgramsFolder folder;
 
   /// The names it runs.
-  Set<ProgramName> get names => _entries.keys.toSet();
+  final Set<ProgramName> names;
 
-  /// The path to start for [program], or null when it is not installed.
-  String? pathOf(ProgramName program) => _entries[program];
+  /// Whether [file] is one of these programs: [folder] and an installed name.
+  bool installs(AbsoluteProgramPath file) =>
+      names.any((name) => folder.fileFor(name) == file);
 
   /// Reads [folder] for a driver running as the user [driverUser].
   ///
@@ -68,6 +71,11 @@ final class InstalledPrograms {
     } on FileSystemException {
       throw UnsafeProgramsFolder('no folder ${folder.path}');
     }
+    final programsFolder =
+        ProgramsFolder.parse(resolvedFolder) ??
+        (throw UnsafeProgramsFolder(
+          '$resolvedFolder is not an absolute folder a run can name',
+        ));
     unchangeable(resolvedFolder);
     final List<FileSystemEntity> listed;
     try {
@@ -77,7 +85,7 @@ final class InstalledPrograms {
         'cannot list $resolvedFolder: ${e.osError?.message ?? e.message}',
       );
     }
-    final entries = <ProgramName, String>{};
+    final names = <ProgramName>{};
     for (final entry in listed) {
       final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
       final program =
@@ -96,9 +104,9 @@ final class InstalledPrograms {
         throw UnsafeProgramsFolder('${entry.path} is not executable');
       }
       unchangeable(target);
-      entries[program] = entry.path;
+      names.add(program);
     }
-    return InstalledPrograms._(Map.unmodifiable(entries));
+    return InstalledPrograms._(programsFolder, Set.unmodifiable(names));
   }
 }
 
