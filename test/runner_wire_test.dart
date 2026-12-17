@@ -8,6 +8,8 @@ import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
 import 'package:test/test.dart';
 
 final git = ProgramName.parse('git')!;
+final folder = ProgramsFolder.parse('/opt/programs')!;
+final gitFile = folder.fileFor(git);
 
 /// Each line as the runner's socket carries it, so a change to the bytes
 /// shows here. The driver and the runner both write and read them, from
@@ -15,10 +17,10 @@ final git = ProgramName.parse('git')!;
 const lines = (
   runRequest:
       '{"kind":"run","programToRun":{"args":{"args":["status","--short"],'
-      r'"inFolder":"a/b","stdin":"é\n"},"program":"git"}}',
+      r'"inFolder":"a/b","stdin":"é\n"},"file":"/opt/programs/git"}}',
   runRequestRoot:
       '{"kind":"run","programToRun":{"args":{"args":[],"inFolder":"",'
-      '"stdin":null},"program":"git"}}',
+      '"stdin":null},"file":"/opt/programs/git"}}',
   listRequest: '{"kind":"list"}',
   reportedStdout:
       '{"kind":"reported","progress":{"channel":"stdout","kind":"printed",'
@@ -37,17 +39,17 @@ const lines = (
       '"why":"not a start: x"}}',
   finishedStopped:
       '{"kind":"finished","outcome":{"kind":"stoppedPartway","why":"lost"}}',
-  names: '["dart","git","sh"]',
+  installed: '{"folder":"/opt/programs","programs":["dart","git","sh"]}',
 );
 
 void main() {
-  final runRequest = RunProgramRequest(
-    git,
-    Args(
+  final runRequest = RunFileRequest(
+    gitFile,
+    Args.parse(
       ['status', '--short'],
       stdin: 'é\n',
       inFolder: RelativePath.parse('a/b')!,
-    ),
+    )!,
   );
   final replies = <String, RunnerReply>{
     lines.reportedStdout: const Reported(Printed(Channel.stdout, 'hi\n')),
@@ -68,14 +70,14 @@ void main() {
     test('a run request', () {
       expect(jsonEncode(runRequest.toJson()), lines.runRequest);
       expect(
-        jsonEncode(RunProgramRequest(git, const Args([])).toJson()),
+        jsonEncode(RunFileRequest(gitFile, Args.parse([])!).toJson()),
         lines.runRequestRoot,
       );
     });
 
     test('a list request', () {
       expect(
-        jsonEncode(const ListInstalledProgramsRequest().toJson()),
+        jsonEncode(const ListInstalledRequest().toJson()),
         lines.listRequest,
       );
     });
@@ -86,35 +88,38 @@ void main() {
       }
     });
 
-    test('the names, sorted', () {
+    test('the folder and the names, sorted', () {
       expect(
         jsonEncode(
-          programNamesToJson({
-            ProgramName.parse('sh')!,
-            git,
-            ProgramName.parse('dart')!,
-          }),
+          installedToJson((
+            folder: folder,
+            programs: {
+              ProgramName.parse('sh')!,
+              git,
+              ProgramName.parse('dart')!,
+            },
+          )),
         ),
-        lines.names,
+        lines.installed,
       );
     });
   });
 
   group('reads them back', () {
     test('a run request', () {
-      final read = programRequestFromJson(JsonValue.decode(lines.runRequest));
+      final read = RunnerRequest.fromJson(JsonValue.decode(lines.runRequest));
       expect(jsonEncode(read.toJson()), lines.runRequest);
-      final root = programRequestFromJson(
+      final root = RunnerRequest.fromJson(
         JsonValue.decode(lines.runRequestRoot),
       );
-      expect(root, isA<RunProgramRequest>());
-      expect((root as RunProgramRequest).args.inFolder, RelativePath.root);
+      expect(root, isA<RunFileRequest>());
+      expect((root as RunFileRequest).args.inFolder, RelativePath.root);
     });
 
     test('a list request', () {
       expect(
-        programRequestFromJson(JsonValue.decode(lines.listRequest)),
-        isA<ListInstalledProgramsRequest>(),
+        RunnerRequest.fromJson(JsonValue.decode(lines.listRequest)),
+        isA<ListInstalledRequest>(),
       );
     });
 
@@ -135,8 +140,10 @@ void main() {
       expect(stopped.done, isNull);
     });
 
-    test('the names', () {
-      expect(programNamesFromJson(JsonValue.decode(lines.names)), {
+    test('the folder and the names', () {
+      final read = installedFromJson(JsonValue.decode(lines.installed));
+      expect(read.folder, folder);
+      expect(read.programs, {
         git,
         ProgramName.parse('sh')!,
         ProgramName.parse('dart')!,
@@ -148,12 +155,12 @@ void main() {
     void refused(Object? Function() read) =>
         expect(read, throwsA(isA<FormatException>()));
 
-    ProgramRequest request(Object? json) =>
-        programRequestFromJson(JsonValue.parse(json));
+    RunnerRequest request(Object? json) =>
+        RunnerRequest.fromJson(JsonValue.parse(json));
     RunnerReply reply(Object? json) =>
         RunnerReply.fromJson(JsonValue.parse(json));
-    Set<ProgramName> names(Object? json) =>
-        programNamesFromJson(JsonValue.parse(json));
+    Installed installed(Object? json) =>
+        installedFromJson(JsonValue.parse(json));
 
     test('a request that is not one', () {
       refused(() => request(<String, Object?>{}));
@@ -167,7 +174,7 @@ void main() {
         () => request({
           'kind': 'run',
           'programToRun': {
-            'program': 'git',
+            'file': '/opt/programs/git',
             'args': {'args': <String>[], 'stdin': null, 'inFolder': ''},
             'as': 'root',
           },
@@ -175,16 +182,18 @@ void main() {
       );
     });
 
-    test('a program name holding a slash', () {
-      refused(
-        () => request({
-          'kind': 'run',
-          'programToRun': {
-            'program': '/bin/sh',
-            'args': {'args': <String>[], 'stdin': null, 'inFolder': ''},
-          },
-        }),
-      );
+    test('a file that is not a clean absolute path', () {
+      for (final file in ['sh', '/opt/../bin/sh', '/opt/programs/']) {
+        refused(
+          () => request({
+            'kind': 'run',
+            'programToRun': {
+              'file': file,
+              'args': {'args': <String>[], 'stdin': null, 'inFolder': ''},
+            },
+          }),
+        );
+      }
     });
 
     test('a folder outside the root', () {
@@ -192,7 +201,7 @@ void main() {
         () => request({
           'kind': 'run',
           'programToRun': {
-            'program': 'git',
+            'file': '/opt/programs/git',
             'args': {'args': <String>[], 'stdin': null, 'inFolder': '/etc'},
           },
         }),
@@ -224,10 +233,22 @@ void main() {
       );
     });
 
-    test('a name listed twice, or a list that is not one', () {
-      refused(() => names(['git', 'git']));
-      refused(() => names('git'));
-      refused(() => names(['a b']));
+    test('a name listed twice, a list that is not one, or no clean folder', () {
+      Map<String, Object?> listing(Object? folder, Object? programs) => {
+        'folder': folder,
+        'programs': programs,
+      };
+      refused(() => installed(listing('/opt/programs', ['git', 'git'])));
+      refused(() => installed(listing('/opt/programs', 'git')));
+      refused(() => installed(listing('/opt/programs', ['a b'])));
+      refused(() => installed(listing('programs', ['git'])));
+      refused(() => installed(['git']));
+      refused(
+        () => installed({
+          ...listing('/opt/programs', ['git']),
+          'as': 'root',
+        }),
+      );
     });
 
     test('a line with a key named twice', () {

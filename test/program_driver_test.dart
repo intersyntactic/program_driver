@@ -24,6 +24,12 @@ void main() {
   late Directory root;
   late File socket;
 
+  /// The file the runner starts for [program]: its programs folder, with
+  /// links followed as the runner reads it, and the name.
+  AbsoluteProgramPath fileOf(ProgramName program) => ProgramsFolder.parse(
+    Directory('${dir.path}/programs').resolveSymbolicLinksSync(),
+  )!.fileFor(program);
+
   setUp(() async {
     // A Unix socket's path is short on macOS, so not under the test's own
     // temp directory.
@@ -84,7 +90,9 @@ void main() {
       0,
     );
     try {
-      s.add(utf8.encode(jsonEncode(RunProgramRequest(program, args).toJson())));
+      s.add(
+        utf8.encode(jsonEncode(RunFileRequest(fileOf(program), args).toJson())),
+      );
       await s.close();
       await for (final line
           in s
@@ -110,11 +118,11 @@ void main() {
     final reported = <Printed>[];
     final out = await runProgram(
       sh,
-      Args(
+      Args.parse(
         ['-c', r'basename "$PWD"; cat >&2; exit 3'],
         stdin: 'in',
         inFolder: RelativePath('trees/a'),
-      ),
+      )!,
       report: reported.add,
     );
     final exited = (out as Ran<RunResult>).output as Exited;
@@ -132,8 +140,8 @@ void main() {
       jsonEncode({
         'kind': 'run',
         'programToRun': {
-          'program': sh.toJson(),
-          'args': Args(['-c', 'echo x']).toJson(),
+          'file': fileOf(sh).toJson(),
+          'args': Args.parse(['-c', 'echo x'])!.toJson(),
         },
       }),
     );
@@ -147,7 +155,7 @@ void main() {
     await start();
     final out = await runProgram(
       sh,
-      Args(['-c', 'touch ran'], inFolder: RelativePath('..')),
+      Args.parse(['-c', 'touch ran'], inFolder: RelativePath('..'))!,
       report: (_) {},
     );
     expect(out, isA<NothingRan>());
@@ -156,7 +164,11 @@ void main() {
 
   test('kills a program that runs past its timeout', () async {
     await start(timeout: const Duration(seconds: 1));
-    final out = await runProgram(sh, Args(['-c', 'sleep 30']), report: (_) {});
+    final out = await runProgram(
+      sh,
+      Args.parse(['-c', 'sleep 30'])!,
+      report: (_) {},
+    );
     expect((out as Ran<RunResult>).output, isA<Killed>());
   });
 
@@ -165,7 +177,7 @@ void main() {
     await start();
     final out = await runProgram(
       sh,
-      Args(['-c', r'echo before; kill -9 $$']),
+      Args.parse(['-c', r'echo before; kill -9 $$'])!,
       report: (_) {},
     );
     final killed = (out as Ran<RunResult>).output as Killed;
@@ -185,7 +197,7 @@ void main() {
     await start(caller: UserId.parse(me.number + 1));
     final out = await runProgram(
       sh,
-      Args(['-c', 'touch ran']),
+      Args.parse(['-c', 'touch ran'])!,
       report: (_) => fail('reported to a refused caller'),
     );
     expect(out, isNull);
@@ -202,7 +214,7 @@ void main() {
     );
     final out = await runProgram(
       sh,
-      Args(['-c', 'touch ran']),
+      Args.parse(['-c', 'touch ran'])!,
       report: (_) => fail('reported to an unknown peer'),
     );
     expect(out, isNull);
@@ -214,7 +226,7 @@ void main() {
     final started = Completer<void>();
     final run = runProgram(
       sh,
-      Args(['-c', 'echo started; sleep 30; touch survived']),
+      Args.parse(['-c', 'echo started; sleep 30; touch survived'])!,
       report: (_) {
         if (!started.isCompleted) started.complete();
       },
@@ -237,7 +249,7 @@ void main() {
     final driver = await start();
     final run = runProgram(
       sh,
-      Args(['-c', 'sleep 1; touch survived']),
+      Args.parse(['-c', 'sleep 1; touch survived'])!,
       report: (_) {},
     );
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -256,7 +268,7 @@ void main() {
     s.add(
       utf8.encode(
         jsonEncode(
-          RunProgramRequest(sh, const Args(['-c', 'touch ran'])).toJson(),
+          RunFileRequest(fileOf(sh), Args.parse(['-c', 'touch ran'])!).toJson(),
         ),
       ),
     );
@@ -287,37 +299,50 @@ void main() {
     await start();
     final out = await runProgram(
       ProgramName.parse('cat')!,
-      Args([]),
+      Args.parse([])!,
       report: (_) => fail('reported for a program never started'),
     );
     expect((out as NothingRan).why, contains('installed'));
   });
 
-  test('refuses a name holding a slash sent on the wire', () async {
-    // ProgramName cannot hold one, so it is written by hand, as a caller
-    // that skipped the type would.
-    await start();
-    final lines = await raw(
-      jsonEncode({
-        'kind': 'run',
-        'programToRun': {
-          'program': '/bin/sh',
-          'args': Args(['-c', 'touch ran']).toJson(),
-        },
-      }),
-    );
-    final finished =
-        RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
-    expect((finished.outcome as NothingRan).why, startsWith('not a start'));
-    expect(File('${root.path}/ran').existsSync(), isFalse);
-  });
+  test(
+    'refuses a file outside its programs folder, and starts nothing',
+    () async {
+      // /bin/sh is what the installed sh links to, so only the folder differs.
+      await start();
+      Future<NothingRan> refused(String file) async {
+        final lines = await raw(
+          jsonEncode({
+            'kind': 'run',
+            'programToRun': {
+              'file': file,
+              'args': Args.parse(['-c', 'touch ran'])!.toJson(),
+            },
+          }),
+        );
+        final finished =
+            RunnerReply.fromJson(JsonValue.decode(lines.single)) as Finished;
+        return finished.outcome as NothingRan;
+      }
+
+      expect(
+        (await refused('/bin/sh')).why,
+        contains('not a program installed'),
+      );
+      expect(
+        (await refused('${dir.path}/programs/../programs/sh')).why,
+        startsWith('not a start'),
+      );
+      expect(File('${root.path}/ran').existsSync(), isFalse);
+    },
+  );
 
   test('says which programs it runs', () async {
     await start();
-    final lines = await raw(
-      jsonEncode(const ListInstalledProgramsRequest().toJson()),
-    );
-    expect(programNamesFromJson(JsonValue.decode(lines.single)), {sh});
+    final lines = await raw(jsonEncode(const ListInstalledRequest().toJson()));
+    final installed = installedFromJson(JsonValue.decode(lines.single));
+    expect(installed.programs, {sh});
+    expect(installed.folder.fileFor(sh), fileOf(sh));
   });
 
   /// Runs `sh -c [script]`, returning its outcome and what it reported.
@@ -325,7 +350,7 @@ void main() {
     final reported = <Printed>[];
     final out = await runProgram(
       sh,
-      Args(['-c', script]),
+      Args.parse(['-c', script])!,
       report: reported.add,
     );
     return (out ?? fail('the driver hung up without an outcome'), reported);
@@ -418,7 +443,11 @@ void main() {
             );
           },
     );
-    final lost = await runProgram(sh, Args(['-c', 'true']), report: (_) {});
+    final lost = await runProgram(
+      sh,
+      Args.parse(['-c', 'true'])!,
+      report: (_) {},
+    );
     expect(lost, isNull);
     final (again, _) = await runSh('echo still here');
     expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');

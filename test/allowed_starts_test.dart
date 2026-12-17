@@ -21,7 +21,8 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
-import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show Suit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
@@ -65,6 +66,7 @@ void main() {
   late Directory dir;
   late Directory root;
   late File runnerSocket;
+  late ProgramsFolder programsFolder;
   late LogbookService logbook;
   late LogbookWriter writer;
   late LogbookReader reader;
@@ -79,15 +81,17 @@ void main() {
     root = Directory('${dir.path}/home')..createSync();
     runnerSocket = File('${dir.path}/run.sock');
     Link('${dir.path}/programs/sh').createSync('/bin/sh', recursive: true);
+    // A test's folders are its own user's, under a /tmp anyone may write,
+    // so the folder is read as if root had installed it.
+    final installed = InstalledPrograms.read(
+      Directory('${dir.path}/programs'),
+      driverUser: me.number,
+      stat: (_) => (owner: 0, mode: 493), // 0755
+    );
+    programsFolder = installed.folder;
     final runner = await ProgramDriver.start(
       root: root,
-      // A test's folders are its own user's, under a /tmp anyone may write,
-      // so the folder is read as if root had installed it.
-      programs: InstalledPrograms.read(
-        Directory('${dir.path}/programs'),
-        driverUser: me.number,
-        stat: (_) => (owner: 0, mode: 493), // 0755
-      ),
+      programs: installed,
       caller: me,
       socket: runnerSocket,
       timeout: const Duration(seconds: 30),
@@ -160,6 +164,7 @@ void main() {
       trajectory: trajectory,
       suit: suit ?? suit1,
       previous: previous,
+      programsIn: programsFolder,
     );
     final proposal = pathTip = await write(
       ActionProposedByAgentLoop.kind,
@@ -207,7 +212,9 @@ void main() {
         runner: await runnerOf(suit1, runnerSocket),
         run: run,
         user: me,
+        programsFolder: programsFolder,
         installedPrograms: [sh],
+        wornBy: () => trajectory,
       ),
       subscribe: reader.subscribe,
       write: writer.write,
@@ -223,7 +230,9 @@ void main() {
     'the driver is served by a root entry naming its suit\'s driver, '
     'this run and the runner\'s programs, before any start is taken',
     () async {
-      final (:decision, proposed: _) = await propose(Args(['-c', 'true']));
+      final (:decision, proposed: _) = await propose(
+        Args.parse(['-c', 'true'])!,
+      );
       await startTakeLoop((_) async => null);
       await chainAfter(decision, 2);
       final served = await reader
@@ -237,6 +246,7 @@ void main() {
       expect(serving.driver, take_loop.ProgramDriver(suit1).name);
       expect(serving.run, run);
       expect(serving.installedPrograms, [sh]);
+      expect(serving.programsFolder, programsFolder);
     },
   );
 
@@ -244,7 +254,7 @@ void main() {
       'its take, answering its proposal', () async {
     await startTakeLoop((_) async => null);
     final (:decision, :proposed) = await propose(
-      Args(['-c', 'echo hi; echo x >> ran']),
+      Args.parse(['-c', 'echo hi; echo x >> ran'])!,
     );
     final chain = await chainAfter(decision, 2);
     expect(chain.map((e) => e.kind), [Kind.take, Kind.outcomeOfProposedAction]);
@@ -264,11 +274,11 @@ void main() {
       Directory('${root.path}/sub').createSync();
       await startTakeLoop((_) async => null);
       final (:decision, proposed: _) = await propose(
-        Args(
+        Args.parse(
           ['-c', 'cat > got; pwd'],
           stdin: 'from the allow',
           inFolder: RelativePath('sub'),
-        ),
+        )!,
       );
       final chain = await chainAfter(decision, 2);
       final exited =
@@ -284,12 +294,14 @@ void main() {
 
   test('a start allowed to another suit\'s driver is never taken', () async {
     final (:decision, proposed: _) = await propose(
-      Args(['-c', 'touch ran']),
+      Args.parse(['-c', 'touch ran'])!,
       suit: suit2,
     );
     await startTakeLoop((_) async => null);
     // One of this driver's own, allowed after, shows the loop caught up.
-    final (decision: mine, proposed: _) = await propose(Args(['-c', 'true']));
+    final (decision: mine, proposed: _) = await propose(
+      Args.parse(['-c', 'true'])!,
+    );
     await chainAfter(mine, 2);
     expect(await reader.tip(decision), decision);
     expect(File('${root.path}/ran').existsSync(), isFalse);
@@ -297,7 +309,9 @@ void main() {
 
   test('a start an earlier process took and never finished is recorded as '
       'perhaps run, and never run again', () async {
-    final (:decision, :proposed) = await propose(Args(['-c', 'touch ran']));
+    final (:decision, :proposed) = await propose(
+      Args.parse(['-c', 'touch ran'])!,
+    );
     final earlier = await write(
       Kind.take,
       TakeBody(me, TakeNonce.generate()).encode(),
@@ -319,7 +333,9 @@ void main() {
     'a runner it can not confirm: taken, nothing ran, recorded so',
     () async {
       await startTakeLoop((_) async => 'its pid is not MainPID');
-      final (:decision, proposed: _) = await propose(Args(['-c', 'touch ran']));
+      final (:decision, proposed: _) = await propose(
+        Args.parse(['-c', 'touch ran'])!,
+      );
       final chain = await chainAfter(decision, 2);
       expect(
         (outcomeOf(chain[1]).outcome as NothingRan).why,

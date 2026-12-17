@@ -4,50 +4,69 @@
 ///
 /// The caller sends one request:
 ///
-///     {"kind":"run","programToRun":{"program":…,"args":…}}
+///     {"kind":"run","programToRun":{"file":…,"args":…}}
 ///     {"kind":"list"}
 ///
 /// The runner answers a run with a [Reported] line for each piece the program
-/// prints, then one [Finished]; it answers a list with one line, the sorted
-/// names. The pieces inside (`ProgramName`, `Args`, `RunResult`, `Outcome`)
-/// carry their own JSON; this file holds only what frames them.
+/// prints, then one [Finished]; it answers a list with one line, its
+/// programs folder and the sorted names:
+///
+///     {"folder":…,"programs":[…]}
+///
+/// The pieces inside (`AbsoluteProgramPath`, `ProgramsFolder`,
+/// `ProgramName`, `Args`, `RunResult`, `Outcome`) carry their own JSON; this
+/// file holds only what frames them.
 library;
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
-/// A request's JSON.
-extension ProgramRequestJson on ProgramRequest {
+/// What the program driver asks the runner.
+sealed class RunnerRequest {
+  const RunnerRequest();
+
   JsonObject toJson() => switch (this) {
-    RunProgramRequest(:final program, :final args) => .of({
+    RunFileRequest(:final file, :final args) => .of({
       'kind': _RequestKind.run.name,
       'programToRun': JsonObject.of({
-        'program': program.toJson(),
+        'file': file.toJson(),
         'args': args.toJson(),
       }),
     }),
-    ListInstalledProgramsRequest() => .of({'kind': _RequestKind.list.name}),
+    ListInstalledRequest() => .of({'kind': _RequestKind.list.name}),
   };
-}
 
-/// The request [json] holds. A [FormatException] when it is not one,
-/// including one with a field a request doesn't have.
-ProgramRequest programRequestFromJson(JsonValue json) =>
-    json.asObject().strictly(
-      (r) => switch (r.oneOf('kind', _RequestKind.values, (k) => k.name)) {
-        _RequestKind.run => r.decoded(
-          'programToRun',
-          (o) => o.strictly(
-            (p) => RunProgramRequest(
-              ProgramName.fromJson(p.value('program')),
-              Args.fromJson(p.value('args')),
-            ),
+  /// The request [json] holds. A [FormatException] when it is not one,
+  /// including one with a field a request doesn't have.
+  factory RunnerRequest.fromJson(JsonValue json) => json.asObject().strictly(
+    (r) => switch (r.oneOf('kind', _RequestKind.values, (k) => k.name)) {
+      _RequestKind.run => r.decoded(
+        'programToRun',
+        (o) => o.strictly(
+          (p) => RunFileRequest(
+            AbsoluteProgramPath.fromJson(p.value('file')),
+            Args.fromJson(p.value('args')),
           ),
         ),
-        _RequestKind.list => const ListInstalledProgramsRequest(),
-      },
-    );
+      ),
+      _RequestKind.list => const ListInstalledRequest(),
+    },
+  );
+}
+
+/// Run [file], the one the flight director allowed, with [args].
+final class RunFileRequest extends RunnerRequest {
+  const RunFileRequest(this.file, this.args);
+
+  final AbsoluteProgramPath file;
+  final Args args;
+}
+
+/// Say which programs are installed, and in which folder.
+final class ListInstalledRequest extends RunnerRequest {
+  const ListInstalledRequest();
+}
 
 enum _RequestKind { run, list }
 
@@ -105,15 +124,22 @@ Printed _printedFromJson(JsonObject json) => json.strictly((r) {
   );
 });
 
-/// [names] sorted, so one set always answers with the same bytes.
-List<String> programNamesToJson(Set<ProgramName> names) =>
-    [for (final name in names) name.toJson()]..sort();
+/// The programs a runner has: the folder it read and the names in it.
+typedef Installed = ({ProgramsFolder folder, Set<ProgramName> programs});
 
-/// The names [json] lists. A [FormatException] for anything but a list of
-/// distinct program names.
-Set<ProgramName> programNamesFromJson(JsonValue json) {
+/// [installed] with its names sorted, so one set always answers with the
+/// same bytes.
+JsonObject installedToJson(Installed installed) => JsonObject.of({
+  'folder': installed.folder.toJson(),
+  'programs': [for (final name in installed.programs) name.toJson()]..sort(),
+});
+
+/// The programs [json] lists. A [FormatException] for anything but a folder
+/// and a list of distinct program names.
+Installed installedFromJson(JsonValue json) => json.asObject().strictly((r) {
+  final folder = ProgramsFolder.fromJson(r.value('folder'));
   final names = <ProgramName>{};
-  for (final item in json.asList()) {
+  for (final item in r.value('programs').asList()) {
     final name = ProgramName.fromJson(item);
     if (!names.add(name)) {
       throw JsonFieldException.at(
@@ -122,5 +148,5 @@ Set<ProgramName> programNamesFromJson(JsonValue json) {
       );
     }
   }
-  return names;
-}
+  return (folder: folder, programs: names);
+});

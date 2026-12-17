@@ -4,10 +4,11 @@
 
 For r4.
 
-- **Breaking:** on checked_json ^0.7.5, is_driver_unit_take_loop ^0.6.0,
+- **Breaking:** on checked_json ^0.7.6, is_driver_unit_take_loop ^0.8.0,
   is_logbook_client ^0.16.0, is_logbook_vocabulary ^0.11.0 (replacing
   is_logbook_format), is_node_vocabulary ^0.1.0 (replacing is_shapes),
-  is_outcome_vocabulary ^0.5.0, is_program_request_vocabulary ^0.6.0,
+  is_outcome_vocabulary ^0.5.0, is_program_request_vocabulary ^0.7.1,
+  is_trajectory_os_user_vocabulary ^0.3.0 (replacing is_pool_user_vocabulary),
   is_driver_version_check ^0.10.0, is_unix_socket_user_check ^0.5.0 and
   is_executor ^0.6.4.
 - **Breaking:** the driver reads the flight director's decisions through
@@ -15,6 +16,16 @@ For r4.
   `flight-director-decision-on-action` entries (an `AllowedRun`), not
   `airlock-decision-on-action`, so it deploys with a flight director that
   writes them.
+- **Breaking:** a run starts the file the allow names, its programs folder
+  and the program's name, as the flight director built it. The runner
+  starts it only if it is one of the programs it read, in the folder it
+  read them from, and the runner's socket carries that file, not a name.
+- **Breaking:** the serving entry names the programs folder, with its
+  symlinks followed as the runner read it, so every allow names files of
+  the release the runner started on, not whatever `current` points at
+  later.
+- An allow is read for the trajectory wearing the suit, and one decided
+  for another trajectory is skipped with no outcome.
 - A program may print text JSON can't hold: a lone surrogate, or a
   noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
   of each such character, in every piece of output it reports, in the

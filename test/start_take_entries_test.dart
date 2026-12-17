@@ -11,7 +11,8 @@ import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
-import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show Suit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:test/test.dart';
@@ -40,8 +41,12 @@ void main() {
   late ServerSocket listener;
   late StartTakeEntries entries;
 
+  /// The trajectory wearing suit-1 as the entries read; a test may change it.
+  TrajectoryId? wornBy;
+
   setUp(() async {
     dir = Directory('/tmp').createTempSync('ste');
+    wornBy = trajectory;
     listener = await ServerSocket.bind(
       InternetAddress('${dir.path}/s', type: InternetAddressType.unix),
       0,
@@ -51,7 +56,9 @@ void main() {
       runner: await runnerOf(suit1, File('${dir.path}/s')),
       run: run,
       user: me,
+      programsFolder: testProgramsFolder,
       installedPrograms: [sh],
+      wornBy: () => wornBy,
     );
   });
 
@@ -64,7 +71,7 @@ void main() {
     Kind.flightDirectorDecisionOnAction,
     decidedStart(
       sh,
-      Args(['-c', 'true']),
+      Args.parse(['-c', 'true'])!,
       trajectory: trajectory,
       suit: suit,
       refused: refused,
@@ -74,14 +81,14 @@ void main() {
   test('a run allowed to its suit\'s driver is one to take', () {
     final decided = decidedStart(
       sh,
-      Args(['-c', 'true']),
+      Args.parse(['-c', 'true'])!,
       trajectory: trajectory,
       suit: suit1,
     );
     final start = entries.allowed(
       entryOf(Kind.flightDirectorDecisionOnAction, decided.body),
     )!;
-    expect(start.program, sh);
+    expect(start.file, testProgramsFolder.fileFor(sh));
     expect(start.args.args, ['-c', 'true']);
     expect(start.proposed, decided.proposed);
   });
@@ -94,6 +101,19 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('a run allowed while another trajectory wore the suit is not', () {
+    // The control: the same decision is one to take while its trajectory
+    // wears the suit.
+    expect(entries.allowed(decision(suit1)), isNotNull);
+    wornBy = TrajectoryId.parse('a2' * 32)!;
+    expect(entries.allowed(decision(suit1)), isNull);
+  });
+
+  test('a run allowed before anyone wears the suit is not', () {
+    wornBy = null;
+    expect(entries.allowed(decision(suit1)), isNull);
   });
 
   test('an entry of another kind is not', () {

@@ -17,11 +17,12 @@ import 'system_program.dart';
 /// The program driver: a service on a Unix socket that starts programs under
 /// its root, the suit's home, for the suit's program driver user alone.
 ///
-/// A caller connects, sends one [ProgramRequest] as JSON (see
-/// `runner_wire.dart`) and closes its side. For a program to run, the
-/// driver answers one line per [RunnerReply]: a [Reported] for each piece
-/// the program prints, as it prints it, then one [Finished]. Asked which programs are installed, it answers one line,
-/// their names. Then it closes. Who is calling is read from the socket as
+/// A caller connects, sends one [RunnerRequest] as JSON (see
+/// `runner_wire.dart`) and closes its side. For a file to run, which must
+/// be one of its installed programs, the driver answers one line per
+/// [RunnerReply]: a [Reported] for each piece the program prints, as it
+/// prints it, then one [Finished]. Asked which programs are installed, it
+/// answers one line, their folder and names. Then it closes. Who is calling is read from the socket as
 /// the kernel reports it, never from the request.
 ///
 /// It runs as the suit, so a program it starts can do what that suit can and
@@ -103,8 +104,8 @@ final class ProgramDriver {
 
   final Directory root;
 
-  /// The programs it runs, found by name in the box's programs folder and
-  /// never on the PATH.
+  /// The programs it runs: files in the box's programs folder, each started
+  /// by its absolute path, never found on the PATH.
   final InstalledPrograms _programs;
 
   /// How long a program may run before its group is killed.
@@ -278,9 +279,9 @@ final class ProgramDriver {
     void Function(Object? json) send,
     void Function(RunnerReply) reply,
   ) async {
-    final ProgramRequest request;
+    final RunnerRequest request;
     try {
-      request = programRequestFromJson(JsonValue.decode(utf8.decode(bytes)));
+      request = RunnerRequest.fromJson(JsonValue.decode(utf8.decode(bytes)));
     } on FormatException catch (e) {
       // Infra's deploy proof matches "not a start" on the box, so it changes
       // only together with that proof.
@@ -288,15 +289,20 @@ final class ProgramDriver {
       return;
     }
     switch (request) {
-      case RunProgramRequest(:final program, :final args):
+      case RunFileRequest(:final file, :final args):
         final outcome = await _run(
-          program,
+          file,
           args,
           report: (p) => reply(Reported(p)),
         );
         reply(Finished(outcome));
-      case ListInstalledProgramsRequest():
-        send(programNamesToJson(_programs.names));
+      case ListInstalledRequest():
+        send(
+          installedToJson((
+            folder: _programs.folder,
+            programs: _programs.names,
+          )),
+        );
     }
   }
 
@@ -307,19 +313,18 @@ final class ProgramDriver {
   /// executor kills it with its group, and it ends [Killed], keeping what it
   /// printed up to that many bytes on each, cut where a character ends.
   Future<Outcome<RunResult>> _run(
-    ProgramName program,
+    AbsoluteProgramPath file,
     Args args, {
     required void Function(Printed printed) report,
   }) async {
-    final path = _programs.pathOf(program);
-    if (path == null) {
-      return NothingRan('no program named $program is installed here');
+    if (!_programs.installs(file)) {
+      return NothingRan('$file is not a program installed here');
     }
     // No await from here to _running.add, so close() either kills this run
     // or this run sees it closing and never starts.
     if (_closing) return const NothingRan('the program runner is stopping');
     final running = _startProgram(
-      path,
+      file.value,
       args,
       root: root,
       timeout: timeout,

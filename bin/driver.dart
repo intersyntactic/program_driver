@@ -42,10 +42,11 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
+import 'package:is_program_driver/src/runner_wire.dart' show Installed;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
-import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -79,9 +80,9 @@ Future<void> main() async {
     File(runnerSocket),
     confirmRunner: check.confirmsRunnerOf(runner),
   );
-  final Set<ProgramName> installed;
+  final Installed installed;
   try {
-    installed = await runnerSocketChecked.installedPrograms().timeout(
+    installed = await runnerSocketChecked.installed().timeout(
       const Duration(seconds: 30),
     );
   } on InstalledProgramsUnknown catch (e) {
@@ -93,7 +94,9 @@ Future<void> main() async {
     runner: runner,
     run: run,
     user: user,
-    installedPrograms: installed,
+    programsFolder: installed.folder,
+    installedPrograms: installed.programs,
+    wornBy: _noWearerUntilTheTakeLoopFollowsAssignments,
   );
 
   final reader = LogbookReader(readSocket);
@@ -185,3 +188,7 @@ Never _unavailable(String why) {
   stderr.writeln('is_program_driver driver: $why');
   exit(75);
 }
+
+/// Takes nothing: every allow waits until the take loop follows which
+/// trajectory wears this suit.
+TrajectoryId? _noWearerUntilTheTakeLoopFollowsAssignments() => null;

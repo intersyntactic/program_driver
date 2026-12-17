@@ -6,15 +6,28 @@ import 'package:is_flight_director_entries/is_flight_director_entries.dart'
         AllowedRun,
         FlightDirectorDecisionOnAction,
         ForThisDriver,
-        NotForThisDriver;
+        NotForThisDriver,
+        NotForThisWearing,
+        SuitDriverWornBy;
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
-import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart'
+    show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
 import 'runner_check.dart' show RunnerConfirmed;
+
+/// Runs the file an allow names, as the allow gives it, reporting each
+/// [Printed] to [report] as the program prints it.
+abstract interface class RunsAllowedFiles {
+  Future<Outcome<RunResult>> runFile(
+    AbsoluteProgramPath file,
+    Args args, {
+    required void Function(Printed printed) report,
+  });
+}
 
 /// A run the flight director allowed this driver, as its decision entry
 /// holds it: exactly what runs, and the proposal its outcome answers.
@@ -26,7 +39,9 @@ final class StartToTake {
 
   final AllowedRun allow;
 
-  ProgramName get program => allow.program;
+  /// The file to start: the announced programs folder and the program's
+  /// name, as the flight director built it.
+  AbsoluteProgramPath get file => allow.file;
   Args get args => allow.args;
 }
 
@@ -42,15 +57,22 @@ final class StartTakeEntries
     required RunnerConfirmed runner,
     required UnitRun run,
     required this.user,
+    required ProgramsFolder programsFolder,
     required Iterable<ProgramName> installedPrograms,
+    required this._wornBy,
   }) : driver = runner.driver,
        _serving = ProgramDriverProcessServing(
          suit: runner.suit,
          run: run,
+         programsFolder: programsFolder,
          installedPrograms: installedPrograms,
        );
 
   final ProgramDriver driver;
+
+  /// The trajectory wearing this driver's suit as of the entry being read,
+  /// or null before any has.
+  final TrajectoryId? Function() _wornBy;
 
   /// The user this process runs as, which every take names.
   final UserId user;
@@ -73,11 +95,13 @@ final class StartTakeEntries
   @override
   StartToTake? allowed(Entry entry) {
     if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
+    final wornBy = _wornBy();
+    if (wornBy == null) return null;
     return switch (FlightDirectorDecisionOnAction.readForDriver(
       entry.body,
-      driver,
+      SuitDriverWornBy.program(driver, wornBy: wornBy),
     )) {
-      NotForThisDriver() => null,
+      NotForThisDriver() || NotForThisWearing() => null,
       ForThisDriver(
         entry: FlightDirectorDecisionOnAction(:final proposed),
         allow: final AllowedRun allow,
@@ -132,13 +156,13 @@ DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   required StartTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,
-  required RunsPrograms runner,
+  required RunsAllowedFiles runner,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
 }) => DriverUnitTakeLoop(
   entries: entries,
   subscribe: subscribe,
   write: write,
   perform: (start) =>
-      runner.runProgram(start.program, start.args, report: (_) {}),
+      runner.runFile(start.file, start.args, report: (_) {}),
   onProblem: onProblem,
 );

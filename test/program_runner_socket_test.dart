@@ -21,6 +21,9 @@ void main() {
   late Directory dir;
   late Directory root;
   late File socket;
+  late ProgramsFolder programsFolder;
+
+  AbsoluteProgramPath shFile() => programsFolder.fileFor(sh);
 
   setUp(() async {
     // A Unix socket's path is short on macOS, so not under the test's own
@@ -29,6 +32,9 @@ void main() {
     root = await Directory('${dir.path}/home').create();
     socket = File('${dir.path}/s');
     await Link('${dir.path}/programs/sh').create('/bin/sh', recursive: true);
+    programsFolder = ProgramsFolder.parse(
+      Directory('${dir.path}/programs').resolveSymbolicLinksSync(),
+    )!;
   });
   tearDown(() => dir.delete(recursive: true));
 
@@ -70,7 +76,11 @@ void main() {
     ProgramRunnerSocket runner,
     String script, {
     void Function(Printed printed)? report,
-  }) => runner.runProgram(sh, Args(['-c', script]), report: report ?? (_) {});
+  }) => runner.runFile(
+    shFile(),
+    Args.parse(['-c', script])!,
+    report: report ?? (_) {},
+  );
 
   test('runs a program through a confirmed runner', () async {
     await startRunner();
@@ -155,13 +165,12 @@ void main() {
 
   test('asks the runner which programs it runs', () async {
     await startRunner();
-    expect(
-      await ProgramRunnerSocket(
-        socket,
-        confirmRunner: accepted,
-      ).installedPrograms(),
-      {sh},
-    );
+    final installed = await ProgramRunnerSocket(
+      socket,
+      confirmRunner: accepted,
+    ).installed();
+    expect(installed.folder, programsFolder);
+    expect(installed.programs, {sh});
   });
 
   test('does not ask a runner it can not confirm', () async {
@@ -170,7 +179,7 @@ void main() {
       ProgramRunnerSocket(
         socket,
         confirmRunner: (_) async => 'not MainPID',
-      ).installedPrograms(),
+      ).installed(),
       throwsA(isA<InstalledProgramsUnknown>()),
     );
   });
