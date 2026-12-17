@@ -421,13 +421,15 @@ The airlock's trust is unchanged: it never connects to this socket.
   processes, and end it as `StoppedPartway`. That's the same today, and
   it belongs to the suit design, not this one. A signal can end a run,
   but it can't forge its outcome.
-- **A late allow across a change of wearing.** An allow decided during a
-  contained wearing could run under a later open one, with more network
-  than when it was decided. Whether a decision is tied to a wearing is
-  the flight director's question. It is designing a go ruling for every
-  program run now (with the exact program path, arguments and folder), so
-  the question goes to airlock-39 before round 3. Until it answers, this
-  stays as today's behaviour.
+- **A go is used only by the trajectory it was decided for.** An allow
+  decided during a contained wearing could otherwise run under a later
+  open one, with more network than when it was decided. The flight
+  director's read refuses that: the driver reads an allow only by naming
+  the trajectory wearing its suit (from the deck chief's users-assigned
+  entry), and an allow decided for any other trajectory reads as not for
+  this wearing. A trajectory never changes its network mode (Nick, 17
+  Dec), so one trajectory is one wearing mode. The cost is that a go left
+  untaken when its trajectory ends never runs.
 - **The drivers don't restart themselves.** A driver crash ends the
   wearing, and `trajectory_runner` puts the suit on again. Today's
   `Restart=on-failure` hid a crash from the wearing. Here the crash shows.
