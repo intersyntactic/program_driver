@@ -13,10 +13,9 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
         Reaped,
         Running,
         Unobservable;
-import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show DriverName, UserId;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
-    show Suit;
+    show NumberedSuit, OneUser, ProgramDriverUser, Suit;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'program_runner_socket.dart' show ConfirmsRunner;
@@ -42,20 +41,32 @@ typedef ReadsMainPid = Future<int?> Function(RunnerUnit unit);
 /// runs: with the network cut off, or open.
 enum NetworkMode { contained, open }
 
-/// One of a suit's two runner units, as systemd names it. Made only from a
-/// suit, so no other unit's name can reach `systemctl`.
+/// One of a suit's two runner units, as systemd names it:
+/// `<agency>-program-<mode>@<n>.service`, or `@root` on a one-user box.
+/// Made only from a program driver's user, so no other agency's or suit's
+/// unit can reach `systemctl`.
 final class RunnerUnit {
-  const RunnerUnit._(this.suit, this.network);
+  const RunnerUnit._(this.driver, this.network);
 
-  final Suit suit;
+  final ProgramDriverUser driver;
   final NetworkMode network;
 
-  /// Both of [suit]'s runner units; exactly one runs while it is assigned.
-  static List<RunnerUnit> of(Suit suit) => [
-    for (final network in NetworkMode.values) RunnerUnit._(suit, network),
+  /// The suit the unit runs as.
+  Suit get suit => driver.suit;
+
+  /// Both of [driver]'s suit's runner units; exactly one runs while the suit
+  /// is assigned.
+  static List<RunnerUnit> of(ProgramDriverUser driver) => [
+    for (final network in NetworkMode.values) RunnerUnit._(driver, network),
   ];
 
-  String get name => 'program-${network.name}@${suit.name}.service';
+  String get name {
+    final instance = switch (driver.suit) {
+      NumberedSuit(:final n) => '$n',
+      OneUser(:final name) => name,
+    };
+    return '${driver.agency.name}-program-${network.name}@$instance.service';
+  }
 
   @override
   String toString() => name;
@@ -66,28 +77,35 @@ sealed class RunnerMeasurement {
   const RunnerMeasurement();
 }
 
-/// The listener is the main process of [suit]'s runner unit, running as
-/// [suit]: the suit whose programs this driver may start. Made only by
-/// [RunnerCheck.measure], so a driver's suit is always one the kernel named.
+/// The listener is the main process of [user]'s suit's runner unit,
+/// running as that suit: the suit whose programs this driver may start.
+/// Made only by [RunnerCheck.measure], so the suit is always one the
+/// kernel named for both ends.
 final class RunnerConfirmed extends RunnerMeasurement {
-  const RunnerConfirmed._(this.suit);
+  const RunnerConfirmed._(this.user);
 
-  final Suit suit;
+  /// This driver's own user, as the kernel named it.
+  final ProgramDriverUser user;
 
-  /// The driver whose starts this runner runs: [suit]'s program driver.
-  ProgramDriver get driver => ProgramDriver(suit);
+  Suit get suit => user.suit;
 
-  /// Why [name], which [setting] gave this driver unit, is not [driver]'s
-  /// name; null when it is. A name never chooses the driver, it is only
-  /// checked against the one the runner's suit gives.
-  String? whyNotNamed(String setting, String name) =>
-      DriverName.parse(name) == driver.name
-      ? null
-      : '$setting is $name, but the runner is $suit\'s, whose driver is '
-            '$driver';
+  /// The driver whose starts this runner runs.
+  ProgramDriver get driver => ProgramDriver(user);
 
   @override
   String toString() => 'the runner of $suit';
+}
+
+/// The listener runs as [runsAs], a user that isn't this driver's suit: a
+/// unit pointed at another suit's runner, which a restart won't change.
+final class RunnerOfAnotherUser extends RunnerMeasurement {
+  const RunnerOfAnotherUser._(this.runsAs, this.driver);
+
+  final String runsAs;
+  final ProgramDriverUser driver;
+
+  @override
+  String toString() => 'it runs as $runsAs, not $driver\'s suit ${driver.suit}';
 }
 
 /// The listener could not be confirmed as a runner, because [why]. Every
@@ -101,8 +119,8 @@ final class RunnerNotConfirmed extends RunnerMeasurement {
   String toString() => why;
 }
 
-/// Confirms the process listening on the runner's socket is the runner, and
-/// says which suit it runs as, before anything is sent to it.
+/// Confirms the process listening on the runner's socket is [driver]'s
+/// suit's runner, before anything is sent to it.
 ///
 /// The socket's folder is the suit's own, so a program the runner started
 /// can delete the socket and listen at its path; it would pass a check of
@@ -110,20 +128,24 @@ final class RunnerNotConfirmed extends RunnerMeasurement {
 /// must be the `MainPID` of exactly one of the suit's two runner units,
 /// read after the pid, and the listener must still be alive after that.
 final class RunnerCheck {
-  RunnerCheck({
+  RunnerCheck(
+    this.driver, {
     SocketUserReader? userReader,
     this.checkPeerProcess = checkPeerProcessByPidfd,
     this.nameUser = nameUserWithId,
     this.readMainPid = readMainPidWithSystemctl,
   }) : userReader = userReader ?? SocketUserReader();
 
+  /// This driver's own user, whose suit the runner must run as.
+  final ProgramDriverUser driver;
+
   final SocketUserReader userReader;
   final ChecksPeerProcess checkPeerProcess;
   final NamesUser nameUser;
   final ReadsMainPid readMainPid;
 
-  /// The suit the listener on [connection] runs as, once it is confirmed as
-  /// that suit's runner unit's main process.
+  /// [driver]'s suit's runner, once the listener on [connection] runs as
+  /// that suit and is the main process of one of its runner units.
   Future<RunnerMeasurement> measure(Socket connection) async {
     final UserId user;
     switch (userReader.read(connection)) {
@@ -134,9 +156,11 @@ final class RunnerCheck {
     }
     final name = await nameUser(user);
     if (name == null) return RunnerNotConfirmed('uid $user names no user');
-    final suit = Suit.parse(name);
-    if (suit == null) return RunnerNotConfirmed('it runs as $name, no suit');
-    final units = RunnerUnit.of(suit);
+    final suit = driver.suit;
+    if (Suit.parse(name) != suit) {
+      return RunnerOfAnotherUser._(name, driver);
+    }
+    final units = RunnerUnit.of(driver);
     final why = await checkPeerProcess(connection, (pid) async {
       final running = <int>[];
       for (final unit in units) {
@@ -153,17 +177,16 @@ final class RunnerCheck {
           : 'its pid $pid is not the MainPID ${running.single} of $suit\'s '
                 'runner unit';
     });
-    return why == null ? RunnerConfirmed._(suit) : RunnerNotConfirmed(why);
+    return why == null ? RunnerConfirmed._(driver) : RunnerNotConfirmed(why);
   }
 
-  /// A [ConfirmsRunner] that passes only [expected]'s runner: the suit this
-  /// driver measured at its start, so the socket's path can't later lead it
-  /// to another suit's runner.
-  ConfirmsRunner confirmsRunnerOf(RunnerConfirmed expected) =>
+  /// A [ConfirmsRunner] that passes only [driver]'s suit's runner, checked
+  /// again on each connection, so the socket's path can't later lead it to
+  /// another suit's runner.
+  ConfirmsRunner get confirmsRunner =>
       (connection) async => switch (await measure(connection)) {
-        RunnerConfirmed(:final suit) when suit == expected.suit => null,
-        RunnerConfirmed(:final suit) =>
-          'it is $suit\'s, not ${expected.suit}\'s',
+        RunnerConfirmed() => null,
+        final RunnerOfAnotherUser other => '$other',
         RunnerNotConfirmed(:final why) => why,
       };
 }

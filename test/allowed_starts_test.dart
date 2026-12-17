@@ -16,13 +16,13 @@ import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show DriverName, Kind, SenderWritableKind, TakeBody, TakeNonce, UserId;
+    show Kind, SenderWritableKind, TakeBody, TakeNonce, UserId;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
-    show Suit;
+    show NumberedSuit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
@@ -37,7 +37,7 @@ final me = UserId.parse(
 final sh = ProgramName.parse('sh')!;
 final trajectory = TrajectoryId.parse('a1' * 32)!;
 final run = UnitRun.parse('0123456789abcdef0123456789abcdef')!;
-final unit = UnitName.parse('program-driver@suit-1.service')!;
+final unit = UnitName.parse('hart-program-driver@1.service')!;
 
 /// The version every connection reads as running, in [unit], and the one
 /// the logbook is told to expect.
@@ -105,7 +105,7 @@ void main() {
           'flight-director-decision-on-action take outcome-of-proposed-action '
           'driver-process-serving driver-version-expected\n'
           'reads: $myName *\n'
-          'driver: program-driver-suit-1 $myName=${unit.value}\n',
+          'driver: ${driver1.name} $myName=${unit.value}\n',
         ),
       ),
       File('${dir.path}/w.sock'),
@@ -121,7 +121,7 @@ void main() {
       await writer.write(
         Kind.driverVersionExpected,
         DriverVersionExpectedBody(
-          DriverName.parse('program-driver-suit-1')!,
+          take_loop.ProgramDriver(driver1).name,
           version,
         ).encode(),
       ),
@@ -149,7 +149,7 @@ void main() {
   /// and the proposal's.
   Future<({ObjectId decision, EntryId proposed})> propose(
     Args args, {
-    Suit? suit,
+    NumberedSuit? suit,
   }) async {
     final previous = pathTip ??= await write(
       Kind.usersAssignedToTrajectory,
@@ -242,7 +242,7 @@ void main() {
       final serving = DriverProcessServing.fromEntryBody(served.body);
       expect(serving, isA<ProgramDriverProcessServing>());
       serving as ProgramDriverProcessServing;
-      expect(serving.driver, take_loop.ProgramDriver(suit1).name);
+      expect(serving.driver, take_loop.ProgramDriver(driver1).name);
       expect(serving.run, run);
       expect(serving.installedPrograms, [sh]);
       expect(serving.programsFolder, programsFolder);

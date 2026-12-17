@@ -20,8 +20,8 @@ Under (a), the user the logbook trusts never runs the agent's code:
 
 | | driver | runner |
 |---|---|---|
-| user | `program-driver-suit-N` | `suit-N`, as today |
-| unit | its own (infra names it; the `driver:` line maps the user to it) | `program-contained@suit-N` or `program-open@suit-N`, as today |
+| user | `<agency>-program-driver-suit-N` | `<agency>-suit-N` |
+| unit | `<agency>-program-driver@N` (the `driver:` line maps the user to it) | `<agency>-program-contained@N` or `<agency>-program-open@N` |
 | talks to | the logbook, and the runner's socket | nothing; it is called |
 | runs agent code | never | always: that is its job |
 
@@ -77,8 +77,9 @@ the driver:
    the pid it names. For a connecting socket, the kernel reports the
    process that called `listen`. The read is is_driver_version_check's
    `Pidfd`;
-2. reads `MainPID` of `program-open@suit-N` and `program-contained@suit-N`
-   with `systemctl show`. Exactly one may be active, since a suit has one
+2. reads `MainPID` of `<agency>-program-open@N` and
+   `<agency>-program-contained@N` (`@root` on a one-user box) with
+   `systemctl show`. Exactly one may be active, since a suit has one
    network mode at a time;
 3. compares the two pids, and only **then** checks the pidfd is still
    alive. A pid can be reused, but a pidfd can't: if the listener died
@@ -90,19 +91,19 @@ the driver:
 
 ### Which suit the driver serves
 
-The driver never reads its suit from configuration. At start it connects
-to `PROGRAM_RUNNER_SOCKET`, reads the listener's user from the kernel
-(`SO_PEERCRED`), takes the suit from that user's name, and confirms the
-listener is the main process of that suit's runner unit, as above. Its
-driver is that suit's `programDriverOf`. `DRIVER_NAME` and the driver's
-own user are then checked against it, and either one naming another
-driver exits 78. Every later connection must be the same suit's runner.
+The driver never reads its suit from configuration. Its own user, as the
+kernel names it, is a `ProgramDriverUser`: `<agency>-program-driver-suit-N`,
+or `<agency>-program-driver-root` on a one-user box. That gives its agency
+and its suit, and any other user exits 78. At start it connects to
+`PROGRAM_RUNNER_SOCKET`, reads the listener's user from the kernel
+(`SO_PEERCRED`), and requires it to be that suit, and the listener to be
+the main process of that suit's runner unit, as above. The unit's name is
+built from the agency and the suit's number, so one agency's driver can't
+name another's runner. Every later connection must pass the same check.
 
-So a unit given another suit's driver name can't run that suit's starts
-as its own suit: it refuses to start. A unit pointed at another suit's
-socket would serve that suit consistently. But its own user would fail
-the check, and its user isn't in that suit's group, so it can't reach
-that socket at all. After logbook step B part 3, the logbook also refuses
+So a unit pointed at another suit's socket refuses to start: the runner
+there runs as a suit that isn't its own. Its user isn't in that suit's
+group either, so it can't reach that socket at all. After logbook step B part 3, the logbook also refuses
 a take whose writer isn't a user of the allow's driver
 (`not-a-user-of-the-driver`). The driver's own check stays the first
 line of defence.
