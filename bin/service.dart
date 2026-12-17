@@ -1,5 +1,5 @@
-/// Runs the program driver (see `ProgramDriver`), as the suit assigned to a
-/// trajectory:
+/// Runs the program driver (see `ProgramDriver`), as the suit the deck chief
+/// assigned to the programs started for a trajectory:
 ///
 ///     PROGRAM_DRIVER_SOCKET=/run/program/suit-3/driver.sock \
 ///       PROGRAM_DRIVER_CALLER=program-driver-suit-3 \
