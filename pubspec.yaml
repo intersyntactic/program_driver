@@ -12,22 +12,21 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  checked_json: ^0.6.0
-  is_airlock_api: ^0.43.0
-  is_driver_unit_take_loop: ^0.4.0
-  is_driver_version_check: ^0.8.0
-  is_executor: ^0.6.3
-  is_logbook_client: ^0.14.0
-  is_logbook_format: ^0.9.0
-  is_outcome_vocabulary: ^0.4.1
+  checked_json: ^0.7.5
+  is_driver_unit_take_loop: ^0.5.0
+  is_driver_version_check: ^0.9.0
+  is_executor: ^0.6.4
+  is_logbook_client: ^0.15.0
+  is_logbook_vocabulary: ^0.10.0
+  is_node_vocabulary: ^0.1.0
+  is_outcome_vocabulary: ^0.5.0
   is_pool_user_vocabulary: ^0.2.0
-  is_program_request_vocabulary: ^0.5.0
-  is_shapes: ^0.8.0
-  is_unix_socket_user_check: ^0.3.0
+  is_program_request_vocabulary: ^0.6.0
+  is_unix_socket_user_check: ^0.4.0
 
 dev_dependencies:
   is_content_id: ^0.2.1
-  is_logbook: ^0.15.0
+  is_logbook: ^0.16.0
   is_relative_path_vocabulary: ^0.2.1
   lints: ^6.1.0
   test: ^1.25.0

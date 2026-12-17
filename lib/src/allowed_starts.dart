@@ -8,11 +8,11 @@ import 'package:is_airlock_api/is_airlock_api.dart'
         NotForThisDriver;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
-import 'package:is_logbook_format/is_logbook_format.dart'
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show EntryId;
 
 import 'runner_check.dart' show RunnerConfirmed;
 

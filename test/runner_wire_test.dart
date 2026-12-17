@@ -11,27 +11,27 @@ final git = ProgramName.parse('git')!;
 
 /// Each line as the runner's socket carries it, so a change to the bytes
 /// shows here. The driver and the runner both write and read them, from
-/// one release.
+/// one release. Keys come in sorted order, as checked_json writes them.
 const lines = (
   runRequest:
-      '{"kind":"run","programToRun":{"program":"git","args":{"args":'
-      r'["status","--short"],"stdin":"é\n","inFolder":"a/b"}}}',
+      '{"kind":"run","programToRun":{"args":{"args":["status","--short"],'
+      r'"inFolder":"a/b","stdin":"é\n"},"program":"git"}}',
   runRequestRoot:
-      '{"kind":"run","programToRun":{"program":"git","args":{"args":[],'
-      '"stdin":null,"inFolder":""}}}',
+      '{"kind":"run","programToRun":{"args":{"args":[],"inFolder":"",'
+      '"stdin":null},"program":"git"}}',
   listRequest: '{"kind":"list"}',
   reportedStdout:
-      '{"kind":"reported","progress":{"kind":"printed","channel":"stdout",'
+      '{"kind":"reported","progress":{"channel":"stdout","kind":"printed",'
       r'"text":"hi\n"}}',
   reportedStderr:
-      '{"kind":"reported","progress":{"kind":"printed","channel":"stderr",'
+      '{"kind":"reported","progress":{"channel":"stderr","kind":"printed",'
       '"text":"oops"}}',
   finishedExited:
-      '{"kind":"finished","outcome":{"kind":"ran","output":{"kind":"exited",'
-      '"exitCode":0,"stdout":"a","stderr":""}}}',
+      '{"kind":"finished","outcome":{"kind":"ran","output":{"exitCode":0,'
+      '"kind":"exited","stderr":"","stdout":"a"}}}',
   finishedKilled:
       '{"kind":"finished","outcome":{"kind":"ran","output":{"kind":"killed",'
-      '"why":"timed out after 600s","stdout":"","stderr":"b"}}}',
+      '"stderr":"b","stdout":"","why":"timed out after 600s"}}}',
   finishedNothingRan:
       '{"kind":"finished","outcome":{"kind":"nothingRan",'
       '"why":"not a start: x"}}',

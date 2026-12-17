@@ -7,7 +7,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_executor/is_executor.dart' as executor;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show UserId;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'installed_programs.dart';
@@ -167,7 +167,9 @@ final class ProgramDriver {
       }
       void send(Object? json) =>
           socket.add(utf8.encode('${jsonEncode(json)}\n'));
-      void reply(RunnerReply r) => send(r.toJson());
+      void reply(RunnerReply r) {
+        if (_writable(r) case final json?) send(json);
+      }
       if (tooLarge) {
         reply(const Finished(NothingRan('request too large')));
       } else {
@@ -176,6 +178,32 @@ final class ProgramDriver {
       await socket.close();
     } on SocketException {
       socket.destroy();
+    } on Exception catch (e) {
+      // The listen callback's future is dropped, so an exception leaving it
+      // would end the runner and every program it is running. The caller
+      // reads the closed connection as a run that stopped partway.
+      stderr.writeln('ended a connection: $e');
+      socket.destroy();
+    }
+  }
+
+  /// [reply]'s JSON, or, when it can't be written, a reply that can: a
+  /// piece of output is dropped, since the outcome carries all of it, and an
+  /// outcome becomes one that says so.
+  static JsonObject? _writable(RunnerReply reply) {
+    try {
+      return reply.toJson();
+    } on FormatException catch (e) {
+      return switch (reply) {
+        Reported() => null,
+        Finished() => Finished(
+          StoppedPartway(
+            why: 'program runner: its outcome could not be written: '
+                '${e.message}',
+            done: null,
+          ),
+        ).toJson(),
+      };
     }
   }
 
@@ -250,55 +278,57 @@ final class ProgramDriver {
     unawaited(running.result.whenComplete(() => _running.remove(running)));
     final (start, _, _) = await (
       running.result,
-      running.stdout.forEach((t) => report(Printed(Channel.stdout, t))),
-      running.stderr.forEach((t) => report(Printed(Channel.stderr, t))),
+      running.stdout.forEach((t) => report(_printed(Channel.stdout, t))),
+      running.stderr.forEach((t) => report(_printed(Channel.stderr, t))),
     ).wait;
     return _outcome(start);
   }
 
-  Outcome<RunResult> _outcome(executor.ExecStart start) => switch (start) {
-    executor.ExecStarted(:final result) => Ran(switch (result.whyKilled) {
-      executor.KilledForSilence(:final quiet) => Killed(
-        'printed nothing for ${quiet.inSeconds}s',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      executor.KilledForTimeout() => Killed(
-        'timed out after ${timeout.inSeconds}s',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      executor.KilledForOutput(:final channel, :final limit) => Killed(
-        'printed more than $limit bytes on ${_channel(channel).name}',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      // Only close() asks for a kill.
-      executor.KilledOnRequest() => Killed(
-        'killed as the program driver stopped',
-        stdout: result.stdout,
-        stderr: result.stderr,
-      ),
-      null => switch (result.termination) {
-        executor.Signalled(:final signal) => Killed(
-          'ended by signal $signal',
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-        executor.TerminationUnknown() => Killed(
-          'its command parent was lost, so how it ended is not known',
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-        executor.Exited() || null => Exited(
-          result.exitCode,
-          stdout: result.stdout,
-          stderr: result.stderr,
-        ),
-      },
-    }),
-    executor.ExecNotStarted(:final why) => NothingRan(why),
-  };
+  /// A piece of what the program printed, kept as text JSON can hold.
+  static Printed _printed(Channel channel, String text) =>
+      Printed(channel, replaceNonInterchangeCharacters(text));
+
+  /// [start]'s outcome. A program may print anything, so each character JSON
+  /// can't hold in its output, or in why it never started, becomes U+FFFD.
+  Outcome<RunResult> _outcome(executor.ExecStart start) {
+    switch (start) {
+      case executor.ExecNotStarted(:final why):
+        return NothingRan(replaceNonInterchangeCharacters(why));
+      case executor.ExecStarted(:final result):
+        final stdout = replaceNonInterchangeCharacters(result.stdout);
+        final stderr = replaceNonInterchangeCharacters(result.stderr);
+        Killed killed(String why) =>
+            Killed(why, stdout: stdout, stderr: stderr);
+        return Ran(switch (result.whyKilled) {
+          executor.KilledForSilence(:final quiet) => killed(
+            'printed nothing for ${quiet.inSeconds}s',
+          ),
+          executor.KilledForTimeout() => killed(
+            'timed out after ${timeout.inSeconds}s',
+          ),
+          executor.KilledForOutput(:final channel, :final limit) => killed(
+            'printed more than $limit bytes on ${_channel(channel).name}',
+          ),
+          // Only close() asks for a kill.
+          executor.KilledOnRequest() => killed(
+            'killed as the program driver stopped',
+          ),
+          null => switch (result.termination) {
+            executor.Signalled(:final signal) => killed(
+              'ended by signal $signal',
+            ),
+            executor.TerminationUnknown() => killed(
+              'its command parent was lost, so how it ended is not known',
+            ),
+            executor.Exited() || null => Exited(
+              result.exitCode,
+              stdout: stdout,
+              stderr: stderr,
+            ),
+          },
+        });
+    }
+  }
 
   static Channel _channel(executor.OutputChannel channel) => switch (channel) {
     executor.OutputChannel.stdout => Channel.stdout,

@@ -44,7 +44,7 @@ import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show UserId;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 
 Future<void> main() async {
   final env = Platform.environment;

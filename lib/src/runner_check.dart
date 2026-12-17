@@ -13,7 +13,7 @@ import 'package:is_driver_version_check/is_driver_version_check.dart'
         Reaped,
         Running,
         Unobservable;
-import 'package:is_logbook_format/is_logbook_format.dart'
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show DriverName, UserId;
 import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';

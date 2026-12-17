@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_program_driver/src/runner_wire.dart';
@@ -362,6 +363,22 @@ void main() {
     final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.stdout, 'aé');
     expect(printed(reported, Channel.stdout), 'aé');
+  });
+
+  test('keeps output holding a noncharacter, as U+FFFD, and keeps '
+      'running', () async {
+    await start();
+    // U+FDD0 in UTF-8, on stdout and on stderr.
+    final (out, reported) = await runSh(
+      r"printf 'a\357\267\220b'; printf 'c\357\267\220d' >&2",
+    );
+    final exited = (out as Ran<RunResult>).output as Exited;
+    expect(exited.stdout, 'a�b');
+    expect(exited.stderr, 'c�d');
+    expect(printed(reported, Channel.stdout), 'a�b');
+    expect(printed(reported, Channel.stderr), 'c�d');
+    final (again, _) = await runSh('echo still here');
+    expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');
   });
 
   test('holds stderr to the same limit', () async {
