@@ -245,7 +245,7 @@ The socket is the assignment. It holds its drivers, and they hold it.
   `suit-wipe@suit-N`, or any unit in `program-runs-suit-N.slice`. The last
   one catches a run of the old assignment that is still stopping, such as one
   stuck in uninterruptible sleep past its stop timeout.
-- **Releasing it** is one stop of the socket. `StopPropagatedFrom=` ends
+- **Unassigning it** is one stop of the socket. `StopPropagatedFrom=` ends
   its runs in the same job, and the drivers' `BindsTo=` the socket stops
   them. No second step can fail to arrive.
 - **A socket that fails** (a trigger limit, a lost listening fd) stops both
@@ -280,7 +280,7 @@ the socket alone 2, both refused 6, both ran 0. The six double refusals
 are the interleaving the argument predicts, so the race really happened.
 
 Round 2 proposed `Conflicts=` from the wipe to both sockets instead. That
-would make a wipe quietly release an assigned suit, which is the quiet stop
+would make a wipe quietly unassign an assigned suit, which is the quiet stop
 today's unit comment rejects for the two modes. A wipe during an assignment is
 a caller's mistake, and a loud refusal says so.
 
@@ -372,7 +372,7 @@ connection and closes it straight away. With `Starting` that's an honest
 `NothingRan`, but it would still burn a start that only had to wait. With
 the socket's limit out of reach, the two numbers never have to agree.
 
-## A release during an assignment
+## A deploy during an assignment
 
 The run files name the release directory, not
 `/opt/intersyntactic-suits/current`, in three places: `ExecStart=`,
