@@ -41,25 +41,32 @@ void main() {
   late ServerSocket listener;
   late StartTakeEntries entries;
 
-  /// The trajectory wearing suit-1 as the entries read; a test may change it.
-  TrajectoryId? wornBy;
+  /// Entries of a process the deck chief started for [wornBy], telling
+  /// [skipped] of each allow of another wearing.
+  Future<StartTakeEntries> entriesWornBy(
+    TrajectoryId wornBy, {
+    List<(ObjectId, TrajectoryId)>? skipped,
+  }) async => StartTakeEntries(
+    runner: await runnerOf(suit1, File('${dir.path}/s')),
+    run: run,
+    user: me,
+    programsFolder: testProgramsFolder,
+    installedPrograms: [sh],
+    wornBy: wornBy,
+    onAllowOfAnotherWearing: (decision, decidedFor) {
+      if (skipped == null) fail('skipped $decision');
+      skipped.add((decision, decidedFor));
+    },
+  );
 
   setUp(() async {
     dir = Directory('/tmp').createTempSync('ste');
-    wornBy = trajectory;
     listener = await ServerSocket.bind(
       InternetAddress('${dir.path}/s', type: InternetAddressType.unix),
       0,
     );
     listener.listen((_) {});
-    entries = StartTakeEntries(
-      runner: await runnerOf(suit1, File('${dir.path}/s')),
-      run: run,
-      user: me,
-      programsFolder: testProgramsFolder,
-      installedPrograms: [sh],
-      wornBy: () => wornBy,
-    );
+    entries = await entriesWornBy(trajectory);
   });
 
   tearDown(() async {
@@ -103,17 +110,17 @@ void main() {
     );
   });
 
-  test('a run allowed while another trajectory wore the suit is not', () {
-    // The control: the same decision is one to take while its trajectory
-    // wears the suit.
-    expect(entries.allowed(decision(suit1)), isNotNull);
-    wornBy = TrajectoryId.parse('a2' * 32)!;
-    expect(entries.allowed(decision(suit1)), isNull);
-  });
-
-  test('a run allowed before anyone wears the suit is not', () {
-    wornBy = null;
-    expect(entries.allowed(decision(suit1)), isNull);
+  test('a run allowed on another trajectory is not, and is told of', () async {
+    // The control: the same decision is one to take for its own trajectory.
+    final allowed = decision(suit1);
+    expect(entries.allowed(allowed), isNotNull);
+    final skipped = <(ObjectId, TrajectoryId)>[];
+    final later = await entriesWornBy(
+      TrajectoryId.parse('a2' * 32)!,
+      skipped: skipped,
+    );
+    expect(later.allowed(allowed), isNull);
+    expect(skipped, [(allowed.id, trajectory)]);
   });
 
   test('an entry of another kind is not', () {

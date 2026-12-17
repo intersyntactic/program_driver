@@ -24,8 +24,10 @@ For r4.
   symlinks followed as the runner read it, so every allow names files of
   the release the runner started on, not whatever `current` points at
   later.
-- An allow is read for the trajectory wearing the suit, and one decided
-  for another trajectory is skipped with no outcome.
+- **Breaking:** the driver needs `TRAJECTORY_WEARING_SUIT`, the trajectory
+  the deck chief started the unit for (64 lower-case hex), and exits 78
+  without it. It takes only allows decided on that trajectory; one decided
+  on another is skipped with no outcome and a line on stderr naming both.
 - A program may print text JSON can't hold: a lone surrogate, or a
   noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
   of each such character, in every piece of output it reports, in the

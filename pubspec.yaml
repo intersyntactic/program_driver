@@ -14,6 +14,7 @@ environment:
 dependencies:
   checked_json: ^0.7.6
   is_driver_unit_take_loop: ^0.8.0
+  is_content_id: ^0.2.1
   is_driver_version_check: ^0.10.0
   is_executor: ^0.6.4
   is_flight_director_entries: ^0.1.0
@@ -28,7 +29,6 @@ dependencies:
 dev_dependencies:
   is_action_vocabulary: ^0.2.0
   is_agent_loop_entries: ^0.2.0
-  is_content_id: ^0.2.1
   is_flight_rules: ^0.29.0
   is_logbook: ^0.17.0
   is_relative_path_vocabulary: ^0.2.2

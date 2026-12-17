@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io' show stderr;
 
+import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart'
     show
@@ -59,7 +61,8 @@ final class StartTakeEntries
     required this.user,
     required ProgramsFolder programsFolder,
     required Iterable<ProgramName> installedPrograms,
-    required this._wornBy,
+    required this.wornBy,
+    this.onAllowOfAnotherWearing = writeAllowOfAnotherWearingToStderr,
   }) : driver = runner.driver,
        _serving = ProgramDriverProcessServing(
          suit: runner.suit,
@@ -70,9 +73,15 @@ final class StartTakeEntries
 
   final ProgramDriver driver;
 
-  /// The trajectory wearing this driver's suit as of the entry being read,
-  /// or null before any has.
-  final TrajectoryId? Function() _wornBy;
+  /// The trajectory the deck chief started this process for: the only one
+  /// whose allows it takes.
+  final TrajectoryId wornBy;
+
+  /// Told of each allow to this driver decided on a trajectory other than
+  /// [wornBy], which is skipped with no outcome: one decided late, or read
+  /// again from an earlier wearing.
+  final void Function(ObjectId decision, TrajectoryId decidedFor)
+  onAllowOfAnotherWearing;
 
   /// The user this process runs as, which every take names.
   final UserId user;
@@ -95,13 +104,15 @@ final class StartTakeEntries
   @override
   StartToTake? allowed(Entry entry) {
     if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
-    final wornBy = _wornBy();
-    if (wornBy == null) return null;
     return switch (FlightDirectorDecisionOnAction.readForDriver(
       entry.body,
       SuitDriverWornBy.program(driver, wornBy: wornBy),
     )) {
-      NotForThisDriver() || NotForThisWearing() => null,
+      NotForThisDriver() => null,
+      NotForThisWearing(:final decidedFor) => () {
+        onAllowOfAnotherWearing(entry.id, decidedFor);
+        return null;
+      }(),
       ForThisDriver(
         entry: FlightDirectorDecisionOnAction(:final proposed),
         allow: final AllowedRun allow,
@@ -162,7 +173,16 @@ DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (start) =>
-      runner.runFile(start.file, start.args, report: (_) {}),
+  perform: (start) => runner.runFile(start.file, start.args, report: (_) {}),
   onProblem: onProblem,
+);
+
+/// Writes one line to stderr naming the skipped [decision], the trajectory
+/// it was decided on, and that it was not taken.
+void writeAllowOfAnotherWearingToStderr(
+  ObjectId decision,
+  TrajectoryId decidedFor,
+) => stderr.writeln(
+  'skipped decision ${decision.hex}: allowed on trajectory '
+  '${decidedFor.hex}, which does not wear this suit; no outcome written',
 );

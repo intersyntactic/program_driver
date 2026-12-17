@@ -170,7 +170,7 @@ packages:
     source: hosted
     version: "0.2.0"
   is_content_id:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: is_content_id
       sha256: beef1b2cfd43dc6b1a938e0313b7fa1362bf985a8dd5153acae7133e12b532be

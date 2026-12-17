@@ -83,9 +83,7 @@ final class ProgramRunnerSocket implements RunsAllowedFiles {
         throw InstalledProgramsUnknown(why);
     }
     try {
-      s.add(
-        utf8.encode(jsonEncode(const ListInstalledRequest().toJson())),
-      );
+      s.add(utf8.encode(jsonEncode(const ListInstalledRequest().toJson())));
       await s.close();
       final answer = await utf8.decoder.bind(s).join();
       if (answer.isEmpty) {
