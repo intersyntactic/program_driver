@@ -84,9 +84,9 @@ final class StartTakeEntries
 
   /// Every allow to this driver, whichever trajectory it was decided on:
   /// the logbook refuses a take once the allow's trajectory has closed, and
-  /// a suit is assigned to another only after that. A [FormatException] for a decision that can't be
-  /// read, or an allow to this driver that isn't a run, which the take loop
-  /// reports and skips.
+  /// the deck chief assigns this suit again only after that. A
+  /// [FormatException] for a decision that can't be read, or an allow to
+  /// this driver that isn't a run, which the take loop reports and skips.
   @override
   StartToTake? allowed(Entry entry) {
     if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
