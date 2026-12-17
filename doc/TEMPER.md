@@ -355,3 +355,30 @@ Tesla: "If you want the secrets of the universe, think in energy, frequency and 
 - In "The program never holds the connection": `program_start` dups the socket off stdio before any other write, and protocol bytes go only on that private fd.
 - In "Wearing a suit" / "Who does what": restarting the wearing means restarting the socket; the driver is `Restart=no`; list the driver lines above; `suit-wipe@` conflicts with both sockets and the inactive check goes.
 - On the VM, one burst of short programs at the cap, one deploy while a take is in flight, and one driver process that exits 78 with the socket left behind. The single `sleep` did not hear any of these three.
+## How round 2 was folded
+
+Seven of the nine folds went in as the strike proposed them. Two went in
+by a different mechanism, and round 3 should strike them as written:
+
+- **Flaw 3, sibling runs.** In place of a `SystemCallFilter=` in the run
+  file, `program_start` makes itself non-dumpable (`PR_SET_DUMPABLE` 0), so
+  the kernel refuses `ptrace`, `pidfd_getfd` and `process_vm_*` into it
+  from any same-uid process without `CAP_SYS_PTRACE`, whatever
+  `ptrace_scope` says. The filter would also have taken `ptrace` from the
+  agent's own programs. The stray-stdout half is folded as
+  `StandardOutput=journal`, with protocol written on fd 0.
+- **Flaw 4, the wipe.** The wipe keeps a loud refusal in place of
+  `Conflicts=` on both sockets, which would quietly take off a worn suit.
+  The check-then-act race is answered by the guards themselves: each unit
+  is activating before its own `ExecStartPre=` runs and each guard counts
+  the other's activating as busy, so at most one can pass (argued in
+  "Wearing a suit", to be tested on the VM). The slice is added to both
+  guards, and the wipe's slice stop runs as root.
+
+Flaw 2 also gained a `Starting` line on the wire, `program_start`'s point
+of no return, so `NothingRan` no longer depends on what a `write` can
+prove. Flaw 6 is folded as the socket `BindsTo=` both drivers, with the
+drivers `Restart=no`.
+
+The late allow across a change of wearing goes to airlock-39, which is
+now designing a go ruling for every program run.
