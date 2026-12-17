@@ -18,6 +18,10 @@ For r4.
   agency and the suit's number. Before, it took its suit from the runner's
   user and checked its own against it; root carries no agency, so a
   one-user box can't work that way round.
+- A runner that runs as any user other than the driver's suit exits 78 at
+  start, as a unit pointed at another suit's runner did before: a restart
+  won't change it. Not listening yet, or not the unit's main process, still
+  exits 75.
 - **Breaking, settings:** `DRIVER_NAME` is gone. The driver's own user gives
   its name; a leftover value is ignored.
 

@@ -101,7 +101,7 @@ Future<RunnerConfirmed> runnerOf(NumberedSuit suit, File socket) async {
     return switch (await runnerCheckOf(ProgramDriverUser.of(suit))
         .measure(connection)) {
       final RunnerConfirmed runner => runner,
-      RunnerNotConfirmed(:final why) => fail('not confirmed: $why'),
+      final other => fail('not confirmed: $other'),
     };
   } finally {
     connection.destroy();

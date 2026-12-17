@@ -37,7 +37,7 @@ void main() {
 
   String whyOf(RunnerMeasurement m) => switch (m) {
     RunnerNotConfirmed(:final why) => why,
-    RunnerConfirmed() => fail('confirmed: $m'),
+    RunnerOfAnotherUser() || RunnerConfirmed() => fail('not a refusal: $m'),
   };
 
   group('measure', () {
@@ -147,7 +147,8 @@ void main() {
     });
 
     test('refuses a listener running as another suit, another agency\'s '
-        'suit, no suit, or no user, before asking systemd anything', () async {
+        'suit, no suit, or a driver, as another user\'s runner, before '
+        'asking systemd anything', () async {
       for (final name in [
         'hart-suit-2',
         'acme-suit-1',
@@ -157,26 +158,28 @@ void main() {
         'airlock',
       ]) {
         var asked = false;
-        final why = whyOf(
-          await measure(
-            RunnerCheck(
-              driver1,
-              nameUser: (_) async => name,
-              checkPeerProcess: (_, check) => check(7),
-              readMainPid: (_) async {
-                asked = true;
-                return 7;
-              },
-            ),
+        final m = await measure(
+          RunnerCheck(
+            driver1,
+            nameUser: (_) async => name,
+            checkPeerProcess: (_, check) => check(7),
+            readMainPid: (_) async {
+              asked = true;
+              return 7;
+            },
           ),
         );
+        expect(m, isA<RunnerOfAnotherUser>(), reason: name);
         expect(
-          why,
+          '$m',
           'it runs as $name, not hart-program-driver-suit-1\'s suit hart-suit-1',
           reason: name,
         );
         expect(asked, isFalse, reason: name);
       }
+    });
+
+    test('a listener whose uid names no user is not confirmed', () async {
       expect(
         whyOf(
           await measure(

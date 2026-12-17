@@ -96,6 +96,18 @@ final class RunnerConfirmed extends RunnerMeasurement {
   String toString() => 'the runner of $suit';
 }
 
+/// The listener runs as [runsAs], a user that isn't this driver's suit: a
+/// unit pointed at another suit's runner, which a restart won't change.
+final class RunnerOfAnotherUser extends RunnerMeasurement {
+  const RunnerOfAnotherUser._(this.runsAs, this.driver);
+
+  final String runsAs;
+  final ProgramDriverUser driver;
+
+  @override
+  String toString() => 'it runs as $runsAs, not $driver\'s suit ${driver.suit}';
+}
+
 /// The listener could not be confirmed as a runner, because [why]. Every
 /// read that could not be made lands here, never as a pass.
 final class RunnerNotConfirmed extends RunnerMeasurement {
@@ -146,7 +158,7 @@ final class RunnerCheck {
     if (name == null) return RunnerNotConfirmed('uid $user names no user');
     final suit = driver.suit;
     if (Suit.parse(name) != suit) {
-      return RunnerNotConfirmed('it runs as $name, not $driver\'s suit $suit');
+      return RunnerOfAnotherUser._(name, driver);
     }
     final units = RunnerUnit.of(driver);
     final why = await checkPeerProcess(connection, (pid) async {
@@ -174,6 +186,7 @@ final class RunnerCheck {
   ConfirmsRunner get confirmsRunner =>
       (connection) async => switch (await measure(connection)) {
         RunnerConfirmed() => null,
+        final RunnerOfAnotherUser other => '$other',
         RunnerNotConfirmed(:final why) => why,
       };
 }

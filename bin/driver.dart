@@ -149,6 +149,9 @@ Future<RunnerConfirmed> _measureRunner(File socket, RunnerCheck check) async {
   try {
     return switch (await check.measure(connection)) {
       final RunnerConfirmed runner => runner,
+      final RunnerOfAnotherUser other => _fail(
+        'the listener on ${socket.path} is not its suit\'s runner: $other',
+      ),
       RunnerNotConfirmed(:final why) => _unavailable(
         'the listener on ${socket.path} is not confirmed as a runner: $why',
       ),
