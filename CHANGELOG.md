@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.9.0
+
+For r4, on the newest version of every dependency.
+
+- **Breaking:** on checked_json ^0.7.5, is_driver_unit_take_loop ^0.6.0,
+  is_logbook_client ^0.16.0, is_logbook_vocabulary ^0.11.0 (replacing
+  is_logbook_format), is_node_vocabulary ^0.1.0 (replacing is_shapes),
+  is_outcome_vocabulary ^0.5.0, is_program_request_vocabulary ^0.6.0,
+  is_driver_version_check ^0.10.0, is_unix_socket_user_check ^0.5.0 and
+  is_executor ^0.6.4.
+- **Breaking:** the driver reads the flight director's decisions through
+  is_flight_director_entries ^0.1.0, in place of is_airlock_api. It takes
+  `flight-director-decision-on-action` entries (an `AllowedRun`), not
+  `airlock-decision-on-action`, so it deploys with a flight director that
+  writes them.
+- A program may print text JSON can't hold: a lone surrogate, or a
+  noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
+  of each such character, in every piece of output it reports, in the
+  outcome's stdout and stderr, and in why a program never started.
+- The runner stays up whatever a reply holds. If a reply still can't be
+  written, a piece of output is dropped (the outcome carries all of it) or
+  the outcome becomes `StoppedPartway`, and no exception leaves a
+  connection's handler. One used to end the runner and every program it
+  was running.
+- **Wire:** the runner's socket writes JSON keys in sorted order, as
+  checked_json 0.7 writes them. Both ends are this package's.
+- `ExecResult` is `RunResult`, as is_program_request_vocabulary 0.6.0
+  names it.
+
 ## 0.8.0
 
 Released only after the cutover: the cutover itself ships 0.7.2, on the

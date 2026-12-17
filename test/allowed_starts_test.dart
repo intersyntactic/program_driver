@@ -2,18 +2,23 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:is_airlock_api/is_airlock_api.dart' hide ProgramDriver;
-import 'package:is_airlock_api/is_airlock_api.dart'
-    as airlock
-    show ProgramDriver;
+import 'package:is_agent_loop_entries/is_agent_loop_entries.dart'
+    show ActionProposedByAgentLoop;
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    hide ProgramDriver;
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    as take_loop
+    show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody, TakeNonce;
+    show DriverVersion, DriverVersionExpectedBody;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName, Kind, SenderWritableKind, TakeBody, TakeNonce, UserId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart'
+    show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
@@ -21,8 +26,6 @@ import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show EntryId, TrajectoryId;
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -33,6 +36,25 @@ final me = UserId.parse(
 final sh = ProgramName.parse('sh')!;
 final trajectory = TrajectoryId.parse('a1' * 32)!;
 final run = UnitRun.parse('0123456789abcdef0123456789abcdef')!;
+const unit = 'program-driver@suit-1.service';
+
+/// The version every connection reads as running, in [unit], and the one
+/// the logbook is told to expect.
+final version = DriverVersion.parse(
+  '0::/intersyntactic.slice/intersyntactic-version_'
+  '${'a' * 40}_${'c' * 12}.slice/$unit',
+)!;
+
+/// This test's own process, which outlives every connection it makes.
+final class _ThisProcess implements DriverProcess {
+  const _ThisProcess();
+
+  @override
+  ProcessLife life() => Alive(pid);
+
+  @override
+  void close() {}
+}
 
 /// The take loop against a real logbook service and a real runner, every
 /// entry written as one test user: the loop's trajectory and proposal, the
@@ -76,16 +98,31 @@ void main() {
       SenderTable.parse(
         utf8.encode(
           '$myName users-assigned-to-trajectory action-proposed-by-agent-loop '
-          'airlock-decision-on-action take outcome-of-proposed-action '
-          'driver-process-serving\n'
-          'reads: $myName *\n',
+          'flight-director-decision-on-action take outcome-of-proposed-action '
+          'driver-process-serving driver-version-expected\n'
+          'reads: $myName *\n'
+          'driver: program-driver-suit-1 $myName=$unit\n',
         ),
       ),
       File('${dir.path}/w.sock'),
       readSocket: File('${dir.path}/r.sock'),
+      // A test runs in no systemd unit, so every connection reads as the
+      // driver's unit, in a version slice, and alive.
+      readDriverProcess: (_) =>
+          DriverProcessRead.of(const _ThisProcess(), version)!,
     );
     writer = LogbookWriter('${dir.path}/w.sock');
     reader = LogbookReader('${dir.path}/r.sock');
+    expect(
+      await writer.write(
+        Kind.driverVersionExpected,
+        DriverVersionExpectedBody(
+          DriverName.parse('program-driver-suit-1')!,
+          version,
+        ).encode(),
+      ),
+      isA<Written>(),
+    );
   });
 
   tearDown(() async {
@@ -93,12 +130,15 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<ObjectId> write(Kind kind, List<int> body, {ObjectId? after}) async =>
-      switch (await writer.write(kind, body, previous: after)) {
-        Written(:final entry) || AlreadyRecorded(:final entry) => entry,
-        WriteRefused(:final why) => throw StateError('$kind refused: $why'),
-        final other => throw StateError('$kind: $other'),
-      };
+  Future<ObjectId> write(
+    SenderWritableKind kind,
+    List<int> body, {
+    ObjectId? after,
+  }) async => switch (await writer.write(kind, body, previous: after)) {
+    Written(:final entry) || AlreadyRecorded(:final entry) => entry,
+    WriteRefused(:final why) => throw StateError('$kind refused: $why'),
+    final other => throw StateError('$kind: $other'),
+  };
 
   /// The loop's next proposal on the trajectory, to start `sh` on [args]
   /// worn as [suit], and the airlock's decision on it: the decision's id
@@ -108,7 +148,7 @@ void main() {
     Suit? suit,
   }) async {
     final previous = pathTip ??= await write(
-      Kind.parse('users-assigned-to-trajectory')!,
+      Kind.usersAssignedToTrajectory,
       utf8.encode(
         '{"trajectory":"${trajectory.hex}","mission":"${'b1' * 32}",'
         '"loopUser":"${me.number}","suit":"5001"}',
@@ -122,13 +162,13 @@ void main() {
       previous: previous,
     );
     final proposal = pathTip = await write(
-      Kind.parse(ActionProposedByAgentLoop.kind)!,
+      ActionProposedByAgentLoop.kind,
       utf8.encode(decided.proposal),
       after: previous,
     );
     expect(EntryId.parse(proposal.hex), decided.proposed);
     return (
-      decision: await write(Kind.airlockDecisionOnAction, decided.body),
+      decision: await write(Kind.flightDirectorDecisionOnAction, decided.body),
       proposed: decided.proposed,
     );
   }
@@ -194,7 +234,7 @@ void main() {
       final serving = DriverProcessServing.fromEntryBody(served.body);
       expect(serving, isA<ProgramDriverProcessServing>());
       serving as ProgramDriverProcessServing;
-      expect(serving.driver, airlock.ProgramDriver(suit1).name);
+      expect(serving.driver, take_loop.ProgramDriver(suit1).name);
       expect(serving.run, run);
       expect(serving.installedPrograms, [sh]);
     },

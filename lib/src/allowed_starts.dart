@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:is_airlock_api/is_airlock_api.dart'
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_flight_director_entries/is_flight_director_entries.dart'
     show
-        AirlockDecisionOnAction,
-        AllowedStart,
+        AllowedRun,
+        FlightDirectorDecisionOnAction,
         ForThisDriver,
         NotForThisDriver;
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, TakeBody, TakeNonce, UserId;
@@ -16,15 +16,15 @@ import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart
 
 import 'runner_check.dart' show RunnerConfirmed;
 
-/// A start the airlock allowed this driver, as its decision entry holds it:
-/// exactly what runs, and the proposal its outcome answers.
+/// A run the flight director allowed this driver, as its decision entry
+/// holds it: exactly what runs, and the proposal its outcome answers.
 final class StartToTake {
   const StartToTake._(this.proposed, this.allow);
 
   /// The proposal the decision answers, which the outcome names.
   final EntryId proposed;
 
-  final AllowedStart allow;
+  final AllowedRun allow;
 
   ProgramName get program => allow.program;
   Args get args => allow.args;
@@ -63,25 +63,28 @@ final class StartTakeEntries
 
   @override
   Set<Kind> get kinds => {
-    Kind.airlockDecisionOnAction,
+    Kind.flightDirectorDecisionOnAction,
     Kind.take,
     Kind.outcomeOfProposedAction,
   };
 
   /// A [FormatException] for a decision that can't be read, or an allow to
-  /// this driver that isn't a start, which the take loop reports and skips.
+  /// this driver that isn't a run, which the take loop reports and skips.
   @override
   StartToTake? allowed(Entry entry) {
-    if (entry.kind != Kind.airlockDecisionOnAction) return null;
-    return switch (AirlockDecisionOnAction.readForDriver(entry.body, driver)) {
+    if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
+    return switch (FlightDirectorDecisionOnAction.readForDriver(
+      entry.body,
+      driver,
+    )) {
       NotForThisDriver() => null,
       ForThisDriver(
-        entry: AirlockDecisionOnAction(:final proposed),
-        allow: final AllowedStart allow,
+        entry: FlightDirectorDecisionOnAction(:final proposed),
+        allow: final AllowedRun allow,
       ) =>
         StartToTake._(proposed, allow),
       ForThisDriver() => throw FormatException(
-        'an allow to $driver that is not a start',
+        'an allow to $driver that is not a run',
       ),
     };
   }

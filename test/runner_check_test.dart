@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show PeerPidfdOpened, PeerPidfdUnreadable, PeerPidfdUnsupported, Pidfd;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_program_driver/src/runner_check.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';

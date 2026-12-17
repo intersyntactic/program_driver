@@ -170,6 +170,7 @@ final class ProgramDriver {
       void reply(RunnerReply r) {
         if (_writable(r) case final json?) send(json);
       }
+
       if (tooLarge) {
         reply(const Finished(NothingRan('request too large')));
       } else {
@@ -198,7 +199,8 @@ final class ProgramDriver {
         Reported() => null,
         Finished() => Finished(
           StoppedPartway(
-            why: 'program runner: its outcome could not be written: '
+            why:
+                'program runner: its outcome could not be written: '
                 '${e.message}',
             done: null,
           ),
@@ -320,11 +322,8 @@ final class ProgramDriver {
             executor.TerminationUnknown() => killed(
               'its command parent was lost, so how it ended is not known',
             ),
-            executor.Exited() || null => Exited(
-              result.exitCode,
-              stdout: stdout,
-              stderr: stderr,
-            ),
+            executor.Exited() ||
+            null => Exited(result.exitCode, stdout: stdout, stderr: stderr),
           },
         });
     }

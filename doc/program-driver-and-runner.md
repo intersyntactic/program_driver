@@ -188,9 +188,9 @@ channel, and the logbook is not that channel.
 
 ## The installed list
 
-The driver's serving entry (`driver-process-serving`, is_airlock_api's
+The driver's serving entry (`driver-process-serving`, the take loop's
 `ProgramDriverProcessServing`) carries the programs the runner has
-installed, which is_airlock_api 0.34.0 requires of a program driver. The
+installed, which the take loop requires of a program driver. The
 driver asks the runner once, as it starts, over the same checked socket,
 and a runner that doesn't answer exits it 75. The reader planned is
 trajectory_runner's task 74, a check at a trajectory's start against the
@@ -274,4 +274,4 @@ since `program-driver@suit-1` logs that it is taking starts only after
 confirming its runner by `MainPID`. The pid and liveness reads passed their
 third review round in is_driver_version_check. The serving entry carries the
 installed programs (`ProgramDriverProcessServing.installedPrograms` in
-is_airlock_api).
+is_driver_unit_take_loop).
