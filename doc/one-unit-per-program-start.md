@@ -6,10 +6,9 @@ unit for every program. The program driver stays as it is: it takes
 allowed starts from the logbook and writes their outcomes.
 
 Status: proposed, folded after two cross-family strikes (`TEMPER.md`,
-rounds 1 and 2: RECAST from all four families each time). A spike on a VM
-(Ubuntu 24.04, systemd 255) showed each claim marked **seen** below.
-Claims marked **to test** are the VM tests round 3 waits on. Nothing else
-here has run yet.
+rounds 1 and 2: RECAST from all four families each time). A spike and six
+tests on a VM (Ubuntu 24.04, systemd 255, `ptrace_scope` 1) showed each
+claim marked **seen** below. Nothing else here has run yet.
 
 ## What's wrong with the runner
 
@@ -105,14 +104,19 @@ instance's stdin. One connection is one program start.
 
 `TriggerLimitIntervalSec=0` turns off systemd's limit on how fast a socket
 may start units. On an `Accept=yes` socket every connection counts against
-it (upstream's default is 200 in 2 s; **to test** on 255, and to read on
-syd). Past the limit the socket fails, and here the socket's stop is the
-whole wearing: every run and both drivers stop with it. So an agent
-running many short programs (a loop of `git status`) would end its own
-suit. The limit exists to stop a stranger flooding a machine through
-socket activation. The only client here is the driver, whose cap is the
-limit that matters. **To test:** a burst of short programs past 200 in
-2 s, and the socket still listening.
+it. Past the limit the socket fails, and a failed socket accepts nothing
+more, so an agent running many short programs (a loop of `git status`)
+would end its own suit's programs. The limit exists to stop a stranger
+flooding a machine through socket activation. The only client here is the
+driver, whose cap is the limit that matters.
+
+**Seen:** the default on 255 is 200 in 2 s
+(`TriggerLimitIntervalUSec=2s`, `TriggerLimitBurst=200`). The VM's systemd
+started only about 80 units a second even with 32 clients at once, so the
+default wasn't reached there; a faster box may reach it. With the burst
+set to 20, the socket failed after 20 connections
+(`trigger-limit-hit`). With `TriggerLimitIntervalSec=0` and the same burst
+of 20, 1000 connections from 32 clients all ran.
 
 `program_start` is the runner's code cut down to one request. It reads the
 request, runs the program through the executor, writes `Starting`, then
@@ -150,12 +154,23 @@ are pipes `program_start` owns, and every other fd is closed before the
 program starts (`close_range`). A test runs a program that lists
 `/proc/self/fd` and fails if any socket is there.
 
-**`program_start`'s own stray output.** The connection is only its stdin:
-`StandardOutput=journal`, so a `print`, a panic or a library that writes
-to stdout goes to the journal, not the wire. `program_start` writes its
-protocol lines to fd 0 itself, since a connected socket is both
-directions. (Dart's `stdout` can't be pointed at fd 0, so the write goes
-through `dart:ffi`; **to test** in the spike's `program_start`.)
+**`program_start`'s own stray output, and its own stdin.** The connection
+is only its stdin: `StandardOutput=journal`, so a `print`, a panic or a
+library that writes to stdout goes to the journal, not the wire. Before
+anything else, `program_start` copies fd 0 to a private close-on-exec fd
+(`fcntl(0, F_DUPFD_CLOEXEC, 3)`), points fd 0 at `/dev/null`, and reads
+and writes the protocol only on the private fd, through `dart:ffi`. Dart's
+`stdin` owns fd 0 and closes it when its subscription ends, so fd 0 can't
+carry the protocol.
+
+**Seen:** writing on fd 0 after reading the request with `stdin` failed
+with `EBADF`. With the private fd, a compiled Dart `program_start` read
+the request, wrote `Starting`, a `Reported` line and a 100,000-character
+`Finished` line, and its `print` landed in the journal. A child it
+started found no socket in `/proc/self/fd`.
+
+FFI reads block, so watching the connection for the driver hanging up
+while the program runs takes its own isolate.
 
 **A sibling run of the same suit.** Two runs of `suit-1` share a uid, and
 run A's program is not a descendant of run B's `program_start`. With the
@@ -167,8 +182,13 @@ then refuses every same-uid reach into it (`ptrace`, `pidfd_getfd`,
 `process_vm_readv` and `process_vm_writev`, and its `/proc/<pid>/fd`) to
 anything without `CAP_SYS_PTRACE`, whatever `ptrace_scope` says. Being
 non-dumpable resets at `exec`, so the agent's program is an ordinary
-process. **To test:** two concurrent runs, where one's program tries
-`pidfd_getfd` on the other's `program_start` and gets `EPERM`.
+process.
+
+**Seen:** with two runs of `suit-1` at once, one's program tried
+`pidfd_getfd`, `PTRACE_ATTACH` and listing `/proc/<pid>/fd` on the other's
+main process. At `ptrace_scope` 0 and dumpable, all three worked: it took
+the other run's connection. Non-dumpable, all three were refused, at
+`ptrace_scope` 0 and at 1.
 
 Round 2 proposed a `SystemCallFilter=` against those four syscalls in the
 run file. That would also take `ptrace` from the agent's programs, so no
@@ -226,8 +246,12 @@ The socket is the wearing. It holds its drivers, and they hold it.
   one catches a run of the old wearing that is still stopping, such as one
   stuck in uninterruptible sleep past its stop timeout.
 - **Taking it off** is one stop of the socket. `StopPropagatedFrom=` ends
-  its runs in the same job, and the drivers' `PartOf=` stops them. No
-  second step can fail to arrive.
+  its runs in the same job, and the drivers' `BindsTo=` the socket stops
+  them. No second step can fail to arrive.
+- **A socket that fails** (a trigger limit, a lost listening fd) stops both
+  drivers, through their `BindsTo=` the socket, and the drivers' stop ends
+  every run. `PartOf=` and `StopPropagatedFrom=` follow only a stop job,
+  not a failure.
 - **A driver that exits** takes the socket down with it, through
   `BindsTo=`, so a wearing whose driver died (exit 78, or a crash) shows as
   off rather than as a socket nobody takes from. The drivers are
@@ -248,8 +272,12 @@ while it's activating. If the socket's guard runs first and sees the wipe
 inactive, the wipe isn't activating yet. Its guard runs later and sees the
 socket activating or active, so it refuses. The same holds the other way
 round. If both checks run after both units are activating, both refuse:
-loud, and nothing overlaps. **To test:** start a socket and a wipe
-together many times, and find no run of both.
+loud, and nothing overlaps.
+
+**Seen:** a socket and a wipe started together 100 times, each guarding
+against the other with `systemctl is-active`: the wipe alone ran 92 times,
+the socket alone 2, both refused 6, both ran 0. The six double refusals
+are the interleaving the argument predicts, so the race really happened.
 
 Round 2 proposed `Conflicts=` from the wipe to both sockets instead. That
 would make a wipe quietly take off a worn suit, which is the quiet stop
@@ -259,8 +287,9 @@ a caller's mistake, and a loud refusal says so.
 `trajectory_runner` starts and stops the sockets as it does today's units,
 under the same polkit rule, moved to the socket names.
 
-The program driver's and the file driver's `PartOf=` and `After=` move from
-today's runner units to the two sockets. The driver unit keeps these
+The program driver's and the file driver's `PartOf=` on today's runner
+units becomes `BindsTo=` and `After=` the two sockets; a unit bound to a
+socket that isn't running stays down. The driver unit keeps these
 lines, listed here so generating the files can't drop them:
 
 - `SupplementaryGroups=senders readers`: the driver leaves group `suit-N`,
@@ -273,8 +302,14 @@ lines, listed here so generating the files can't drop them:
 `RestartPreventExitStatus=78` goes: under `Restart=no` there is no restart
 to prevent.
 
-**To test:** a driver that exits 78 with its socket up, and the socket
-stopping with it.
+**Seen:**
+
+- A driver that exited 78 three seconds into a run stopped its socket,
+  and the run in flight died with it, leaving no process.
+- A socket that failed on its trigger limit, with the driver only
+  `PartOf=` it, left the driver and the run in flight still going, with
+  nothing listening. With the driver `BindsTo=` the socket, the driver
+  stopped and the run died.
 
 ## What the driver changes
 
@@ -349,8 +384,11 @@ admission, ends the runs and stops both drivers. Then it rewrites the
 files, reloads systemd and starts the socket again. A reload before the
 stop would let the next run use the new files while the old driver still
 announced the old programs. If the start fails, the suit is left off,
-loudly. **To test:** a deploy with a take in flight. That take ends
-`StoppedPartway`, and the next one runs on the new release.
+loudly.
+
+**Seen:** with a run in flight on release r1, a stop, rewrite, reload and
+start of the socket ended that run's connection after `Starting` (so
+`StoppedPartway`), and the next run and the restarted driver were r2.
 
 ## What the executor no longer does here
 
@@ -409,13 +447,13 @@ The airlock's trust is unchanged: it never connects to this socket.
   mode from one template, naming the release directory in all three
   places; retire `program-contained@`/`program-open@` as services; move
   the wear and wipe guards and add the slice to both; make the drivers
-  `Restart=no`, bound to the socket; move the polkit rule to the socket
-  names; change the drivers' `PartOf=`, `After=` and groups; deploy by
+  `Restart=no`, bound to the socket and it to them; move the polkit rule
+  to the socket names; change the drivers' groups; deploy by
   stopping, rewriting, reloading and starting the socket; check at deploy
   that `programs` is root's and `0755` and that no suit is in `senders` or
   `readers`.
-- **program_driver:** `bin/program_start.dart`, non-dumpable, writing its
-  protocol on fd 0 and `Starting` before the program; the driver's
+- **program_driver:** `bin/program_start.dart`, non-dumpable, with the
+  connection on a private fd and `Starting` before the program; the driver's
   connect, its connection cap, its retry on a failed connect and its
   programs read; the request as one line with the connection held open;
   deleting the runner service, its check and its socket code. The planned
@@ -423,14 +461,16 @@ The airlock's trust is unchanged: it never connects to this socket.
   no runner to name.
 - **One paired release**, with nothing kept for the old units.
 
-## Tests on the VM before round 3
+## Tests on the VM
 
-1. A burst of short programs past 200 in 2 s, with the socket still
-   listening.
-2. A deploy with a take in flight.
-3. A driver that exits 78 with its socket up.
-4. Two concurrent runs, where one's program's `pidfd_getfd` on the other's
-   `program_start` gets `EPERM`.
-5. A socket and a wipe started together, repeatedly, never both running.
-6. `program_start` writing protocol on fd 0 through `dart:ffi`, with a
-   `print` landing in the journal.
+All six ran on `polkit-spike` (17 Dec), with shell and Python stand-ins
+for the driver and `program_start`, and a compiled Dart stand-in for
+test 6. Each result is under **Seen** in its section.
+
+1. A burst of connections against the trigger limit.
+2. A deploy with a run in flight.
+3. A driver that exits 78 with its socket up, and a socket that fails
+   under its driver.
+4. Two concurrent runs, one reaching into the other's `program_start`.
+5. A socket and a wipe started together, 100 times.
+6. A Dart `program_start` keeping the protocol off stdio.

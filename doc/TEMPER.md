@@ -382,3 +382,23 @@ drivers `Restart=no`.
 
 The late allow across a change of wearing goes to airlock-39, which is
 now designing a go ruling for every program run.
+
+## What the VM tests changed
+
+All six tests ran on 17 Dec and passed after two corrections to the fold:
+
+- **The drivers `BindsTo=` the socket, in place of `PartOf=`.** A socket
+  that fails (its trigger limit) doesn't propagate a stop through
+  `PartOf=` or `StopPropagatedFrom=`. The driver and the run in flight
+  went on with nothing listening. Bound to the socket, the driver stopped
+  and took the run with it. So the bond between the socket and its drivers
+  goes both ways.
+- **The connection moves to a private fd before anything else.** Writing
+  the protocol on fd 0 failed with `EBADF`, because Dart's `stdin` closes
+  fd 0 when its subscription ends. `program_start` copies fd 0 to a
+  close-on-exec fd and points fd 0 at `/dev/null`, as round 2's Tesla
+  first proposed.
+
+The trigger limit's default on 255 is confirmed (200 in 2 s). The VM's
+systemd couldn't start units fast enough to reach it, so it was shown
+with a burst of 20.
