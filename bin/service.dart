@@ -2,7 +2,7 @@
 /// agent wears:
 ///
 ///     PROGRAM_DRIVER_SOCKET=/run/program/suit-3/driver.sock \
-///       PROGRAM_DRIVER_CALLER=airlock \
+///       PROGRAM_DRIVER_CALLER=program-driver-suit-3 \
 ///       PROGRAM_DRIVER_ROOT=/home/suit-3 \
 ///       PROGRAM_DRIVER_PROGRAMS=/usr/local/lib/intersyntactic/programs \
 ///       dart run is_program_driver:service

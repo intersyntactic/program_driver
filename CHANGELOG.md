@@ -2,7 +2,7 @@
 
 ## 0.9.0
 
-For r4, on the newest version of every dependency.
+For r4.
 
 - **Breaking:** on checked_json ^0.7.5, is_driver_unit_take_loop ^0.6.0,
   is_logbook_client ^0.16.0, is_logbook_vocabulary ^0.11.0 (replacing
@@ -22,8 +22,9 @@ For r4, on the newest version of every dependency.
 - The runner stays up whatever a reply holds. If a reply still can't be
   written, a piece of output is dropped (the outcome carries all of it) or
   the outcome becomes `StoppedPartway`, and no exception leaves a
-  connection's handler. One used to end the runner and every program it
-  was running.
+  connection's handler, including one from a run's output or result,
+  which reached it wrapped in an `Error`. One used to end the runner and
+  every program it was running.
 - **Wire:** the runner's socket writes JSON keys in sorted order, as
   checked_json 0.7 writes them. Both ends are this package's.
 - `ExecResult` is `RunResult`, as is_program_request_vocabulary 0.6.0

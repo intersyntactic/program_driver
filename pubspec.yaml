@@ -1,7 +1,7 @@
 name: is_program_driver
 description: >-
-  intersyntactic's program driver: starts the programs the airlock has
-  decided, as the suit a trajectory's agent wears, in that suit's home.
+  intersyntactic's program driver: runs the programs the flight director
+  has allowed, as the suit a trajectory's agent wears, in that suit's home.
 version: 0.9.0
 repository: https://github.com/intersyntactic/program_driver
 

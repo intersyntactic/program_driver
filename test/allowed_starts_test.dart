@@ -11,7 +11,7 @@ import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
     as take_loop
     show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show DriverVersion, DriverVersionExpectedBody;
+    show DriverVersion, DriverVersionExpectedBody, UnitName;
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
@@ -36,13 +36,13 @@ final me = UserId.parse(
 final sh = ProgramName.parse('sh')!;
 final trajectory = TrajectoryId.parse('a1' * 32)!;
 final run = UnitRun.parse('0123456789abcdef0123456789abcdef')!;
-const unit = 'program-driver@suit-1.service';
+final unit = UnitName.parse('program-driver@suit-1.service')!;
 
 /// The version every connection reads as running, in [unit], and the one
 /// the logbook is told to expect.
 final version = DriverVersion.parse(
   '0::/intersyntactic.slice/intersyntactic-version_'
-  '${'a' * 40}_${'c' * 12}.slice/$unit',
+  '${'a' * 40}_${'c' * 12}.slice/${unit.value}',
 )!;
 
 /// This test's own process, which outlives every connection it makes.
@@ -101,7 +101,7 @@ void main() {
           'flight-director-decision-on-action take outcome-of-proposed-action '
           'driver-process-serving driver-version-expected\n'
           'reads: $myName *\n'
-          'driver: program-driver-suit-1 $myName=$unit\n',
+          'driver: program-driver-suit-1 $myName=${unit.value}\n',
         ),
       ),
       File('${dir.path}/w.sock'),

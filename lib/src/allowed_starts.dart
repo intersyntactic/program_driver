@@ -123,7 +123,7 @@ final class StartTakeEntries
   );
 }
 
-/// The program driver's take loop: takes each start the airlock allows
+/// The program driver's take loop: takes each run the flight director allows
 /// [entries]' driver, has [runner] carry it out, and records the outcome.
 ///
 /// What the program prints while it runs is dropped: the outcome carries

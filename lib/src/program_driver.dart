@@ -15,7 +15,7 @@ import 'runner_wire.dart';
 import 'system_program.dart';
 
 /// The program driver: a service on a Unix socket that starts programs under
-/// its root, the suit's home, for the airlock's user alone.
+/// its root, the suit's home, for the suit's program driver user alone.
 ///
 /// A caller connects, sends one [ProgramRequest] as JSON (see
 /// `runner_wire.dart`) and closes its side. For a program to run, the
@@ -30,8 +30,8 @@ import 'system_program.dart';
 /// a process group of its own, and is killed with everything it started when
 /// it runs past [timeout].
 ///
-/// A start reaches it only once the airlock has decided and recorded it, so
-/// it asks nobody.
+/// A run reaches it only once the flight director has decided and recorded
+/// it, so it asks nobody.
 final class ProgramDriver {
   ProgramDriver._(
     this.root,
@@ -82,7 +82,7 @@ final class ProgramDriver {
   /// Listens on [socket] for the user [caller] alone, starting the
   /// [programs] installed, and no others, in folders under [root]. The
   /// socket is made readable and writable by its group, the suit's own,
-  /// which is how the airlock's user reaches it; a socket file nothing
+  /// which is how the program driver's user reaches it; a socket file nothing
   /// listens on is replaced. A connection whose user [socketUserReader]
   /// cannot read is turned away.
   static Future<ProgramDriver> start({
@@ -239,11 +239,12 @@ final class ProgramDriver {
     }
   }
 
-  /// The executor's consent, already given: a start reaches this driver only
-  /// once the airlock's decision is recorded, and asking again would put a
-  /// decided run to the person a second time.
-  static Future<bool> _decidedByTheAirlock(executor.ExecRequest _) async =>
-      true;
+  /// The executor's consent, already given: a run reaches this runner only
+  /// once the flight director's decision is recorded, and asking again would
+  /// put a decided run to the person a second time.
+  static Future<bool> _decidedByTheFlightDirector(
+    executor.ExecRequest _,
+  ) async => true;
 
   /// Reports what the program prints as it prints it, and returns only once
   /// all of it has been reported, so nothing is reported after the outcome.
@@ -266,7 +267,7 @@ final class ProgramDriver {
     final running =
         executor.Executor(
           root: root,
-          consent: _decidedByTheAirlock,
+          consent: _decidedByTheFlightDirector,
           timeout: timeout,
         ).start(
           [path, ...args.args],
@@ -278,11 +279,15 @@ final class ProgramDriver {
         );
     _running.add(running);
     unawaited(running.result.whenComplete(() => _running.remove(running)));
-    final (start, _, _) = await (
-      running.result,
+    // Future.wait rethrows the first failure as it was thrown, so an
+    // Exception reaches _serve's catch; a record's .wait wraps it in a
+    // ParallelWaitError, an Error, which would end the runner.
+    late final executor.ExecStart start;
+    await Future.wait<void>([
+      running.result.then((s) => start = s),
       running.stdout.forEach((t) => report(_printed(Channel.stdout, t))),
       running.stderr.forEach((t) => report(_printed(Channel.stderr, t))),
-    ).wait;
+    ]);
     return _outcome(start);
   }
 

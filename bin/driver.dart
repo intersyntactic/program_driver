@@ -1,5 +1,6 @@
 /// Runs the program driver: a unit of the driver `program-driver-suit-N`,
-/// which takes the starts the airlock allows that driver from the logbook,
+/// which takes the runs the flight director allows that driver from the
+/// logbook,
 /// has the suit's program runner carry each out, and records its outcome.
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
