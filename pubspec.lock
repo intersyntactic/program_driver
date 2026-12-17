@@ -253,10 +253,10 @@ packages:
     dependency: "direct dev"
     description:
       name: is_relative_path_vocabulary
-      sha256: "909494ba5d1a00d54bcbc64b5430509a93f69c143c1bf666e27eedf5bc37e6df"
+      sha256: "5f3ae5b68ac257101702dcda01ea5b9136620c6ad7c479520744782326f6ead4"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "0.2.2"
   is_unix_socket_user_check:
     dependency: "direct main"
     description:
