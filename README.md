@@ -4,15 +4,16 @@ intersyntactic's `RunsPrograms` (from [is_program_request_vocabulary](https://pu
 it starts the programs the airlock has decided, such as `git` or `dart`, and
 reports what each prints while it runs, then how it ended.
 
-`ProgramDriver` is a service of its own, run as the OS user a trajectory's
-agent wears: a suit (`suit-N`), an identity the agent puts on, so a program it
-starts can do what that suit can and no more. One agent wears a suit at a time, and its home
-is wiped between wearers. Whether it is sealed is chosen when it is worn: a
-contained trajectory's driver starts from `program-contained@.service`, which
-cuts the network off, and an open trajectory's from `program-open@.service`,
-visor up. Infra keeps the pool and hands the suits out. Each driver is a wall
-of its own: it answers only the airlock's user, read from the socket as the
-kernel reports it, never from the request.
+`ProgramDriver` is a service of its own, run for a suit (`suit-N`): an OS
+user and its home folder, which the deck chief assigns to one trajectory at
+a time, so a program started for that trajectory can do what that user can
+and no more. The home is wiped between assignments. The network mode is fixed
+when the suit is assigned: a contained trajectory's driver starts from
+`program-contained@.service`, which cuts the network off, and an open
+trajectory's from `program-open@.service`. Infra keeps the pool of suits.
+Each driver is a wall of its own: it answers only the flight director's
+user, read from the socket as the kernel reports it, never from the
+request.
 
 ## The wire
 

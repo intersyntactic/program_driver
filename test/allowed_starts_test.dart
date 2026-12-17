@@ -145,7 +145,7 @@ void main() {
   };
 
   /// The loop's next proposal on the trajectory, to start `sh` on [args]
-  /// worn as [suit], and the airlock's decision on it: the decision's id
+  /// as [suit], and the flight director's decision on it: the decision's id
   /// and the proposal's.
   Future<({ObjectId decision, EntryId proposed})> propose(
     Args args, {

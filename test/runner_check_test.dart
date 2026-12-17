@@ -48,7 +48,7 @@ void main() {
           checkPeerProcess: (_, check) => check(7),
           readMainPid: (unit) async {
             asked.add(unit.name);
-            return unit.worn == SuitWorn.open ? 7 : 0;
+            return unit.network == NetworkMode.open ? 7 : 0;
           },
         ),
       );
@@ -90,7 +90,7 @@ void main() {
               nameUser: (_) async => 'suit-1',
               checkPeerProcess: (_, check) => check(7),
               readMainPid: (unit) async =>
-                  unit.worn == SuitWorn.open ? null : 7,
+                  unit.network == NetworkMode.open ? null : 7,
             ),
           ),
         ),

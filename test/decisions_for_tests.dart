@@ -26,7 +26,7 @@ final suit2 = Suit.parse('suit-2')!;
 final testProgramsFolder = ProgramsFolder.parse('/opt/programs')!;
 
 /// The flight director's decision on a proposal to run [program] on
-/// [args], on [trajectory] worn as [suit], built with the factories the
+/// [args], on [trajectory] as [suit], built with the factories the
 /// flight director uses: the proposal stored after [previous], then
 /// answered. Allowed, naming [programsIn] and the program, unless
 /// [refused] is given. `proposal` is the proposal's body, `proposed` its
@@ -78,7 +78,7 @@ RunnerCheck runnerCheckNaming(Suit suit, {List<int> mainPids = const [7, 0]}) =>
     RunnerCheck(
       nameUser: (_) async => suit.name,
       checkPeerProcess: (_, check) => check(7),
-      readMainPid: (unit) async => mainPids[unit.worn.index],
+      readMainPid: (unit) async => mainPids[unit.network.index],
     );
 
 /// [suit]'s runner, as [RunnerCheck.measure] confirms one on a connection
