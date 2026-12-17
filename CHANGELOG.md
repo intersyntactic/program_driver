@@ -6,9 +6,11 @@ For r4.
 
 - **Breaking:** on is_trajectory_os_user_vocabulary ^0.4.0, where every
   user name starts with the agency, is_driver_unit_take_loop ^0.9.0 and
-  is_flight_director_entries ^0.3.0 (is_logbook ^0.17.2,
-  is_action_vocabulary ^0.3.0, is_agent_loop_entries ^0.3.0 and
-  is_flight_rules ^0.30.0 for tests).
+  is_flight_director_entries ^0.4.0, where a sign-in is an account
+  (is_logbook ^0.17.2, is_action_vocabulary ^0.4.0, is_agent_loop_entries
+  ^0.4.0 and is_flight_rules ^0.32.0 for tests). It reads
+  `flight-director-decision-on-action` entries as 0.4.0 writes them, so it
+  deploys with a flight director on 0.4.0.
 - **Breaking:** the driver takes who it is from its own user, as the kernel
   names it: `<agency>-program-driver-suit-N`, or
   `<agency>-program-driver-root` on a one-user box. Any other user exits 78
