@@ -1,23 +1,24 @@
-/// Runs the program driver: a unit of the driver `program-driver-suit-N`,
-/// which takes the starts the airlock allows that driver from the logbook,
-/// has the suit's program runner carry each out, and records its outcome.
+/// Runs the program driver: a unit of the driver
+/// `<agency>-program-driver-suit-N`, which takes the runs the flight
+/// director allows that driver from the logbook, has the suit's program
+/// runner carry each out, and records its outcome.
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
-///       DRIVER_NAME=program-driver-suit-3 \
-///       PROGRAM_RUNNER_SOCKET=/run/program/suit-3/driver.sock \
+///       PROGRAM_RUNNER_SOCKET=/run/program/hart-suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
 ///       dart run bin/driver.dart
 ///
-/// It runs as the user `program-driver-suit-N`, never as the suit, and
-/// never runs a program itself. `INVOCATION_ID` is systemd's, set for
-/// every unit it starts.
+/// It runs as the user `<agency>-program-driver-suit-N` (or
+/// `<agency>-program-driver-root` on a one-user box), never as the suit, and
+/// never runs a program itself. `INVOCATION_ID` is systemd's, set for every
+/// unit it starts.
 ///
-/// Its suit is the runner's: it connects to `PROGRAM_RUNNER_SOCKET`,
-/// confirms the listener is the main process of the suit's runner unit,
-/// and reads the suit from the user the kernel names. `DRIVER_NAME` and the
-/// driver's own user are only checked against that suit's driver: either
-/// one naming another exits 78.
+/// Its own user, as the kernel names it, says which driver it is: the
+/// agency and the suit. A user that is no program driver's exits 78. It
+/// connects to `PROGRAM_RUNNER_SOCKET` and confirms the listener runs as
+/// that suit and is the main process of `<agency>-program-contained@N` or
+/// `<agency>-program-open@N` (`@root` on a one-user box).
 ///
 /// Exits 78 when it cannot start as configured, on a machine that can never
 /// confirm a runner (no pidfd of a peer, no `systemctl`), or when the
@@ -34,23 +35,22 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    show ServingRefused;
+    show ServingRefused, UnitRun;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show Pidfd;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
+import 'package:is_program_driver/src/runner_wire.dart' show Installed;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_driver/src/system_program.dart';
-import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show ProgramDriverUser;
 
 Future<void> main() async {
   final env = Platform.environment;
-  final named = env['DRIVER_NAME'] ?? _fail('DRIVER_NAME is not set');
   final run =
       UnitRun.fromEnvironment(env) ??
       _fail('INVOCATION_ID is not a run id (${env['INVOCATION_ID']})');
@@ -67,22 +67,19 @@ Future<void> main() async {
       UserId.parse(number) ?? _fail('runs as uid $number, which names no one');
   final ownName =
       await nameUserWithId(user) ?? _fail('uid $number names no user');
+  final driverUser =
+      ProgramDriverUser.parse(ownName) ??
+      _fail('it runs as $ownName, which is no program driver\'s user');
 
-  final check = RunnerCheck();
+  final check = RunnerCheck(driverUser);
   final runner = await _measureRunner(File(runnerSocket), check);
-  for (final (setting, name) in [
-    ('DRIVER_NAME', named),
-    ('its own user', ownName),
-  ]) {
-    if (runner.whyNotNamed(setting, name) case final why?) _fail(why);
-  }
   final runnerSocketChecked = ProgramRunnerSocket(
     File(runnerSocket),
-    confirmRunner: check.confirmsRunnerOf(runner),
+    confirmRunner: check.confirmsRunner,
   );
-  final Set<ProgramName> installed;
+  final Installed installed;
   try {
-    installed = await runnerSocketChecked.installedPrograms().timeout(
+    installed = await runnerSocketChecked.installed().timeout(
       const Duration(seconds: 30),
     );
   } on InstalledProgramsUnknown catch (e) {
@@ -94,7 +91,8 @@ Future<void> main() async {
     runner: runner,
     run: run,
     user: user,
-    installedPrograms: installed,
+    programsFolder: installed.folder,
+    installedPrograms: installed.programs,
   );
 
   final reader = LogbookReader(readSocket);
@@ -151,6 +149,9 @@ Future<RunnerConfirmed> _measureRunner(File socket, RunnerCheck check) async {
   try {
     return switch (await check.measure(connection)) {
       final RunnerConfirmed runner => runner,
+      final RunnerOfAnotherUser other => _fail(
+        'the listener on ${socket.path} is not its suit\'s runner: $other',
+      ),
       RunnerNotConfirmed(:final why) => _unavailable(
         'the listener on ${socket.path} is not confirmed as a runner: $why',
       ),

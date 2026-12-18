@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.10.0
+
+For r4.
+
+- **Breaking:** on is_trajectory_os_user_vocabulary ^0.4.0, where every
+  user name starts with the agency, is_driver_unit_take_loop ^0.9.0 and
+  is_flight_director_entries ^0.4.0, where a sign-in is an account
+  (is_logbook ^0.17.2, is_action_vocabulary ^0.4.0, is_agent_loop_entries
+  ^0.4.0 and is_flight_rules ^0.32.0 for tests). It reads
+  `flight-director-decision-on-action` entries as 0.4.0 writes them, so it
+  deploys with a flight director on 0.4.0.
+- **Breaking:** the driver takes who it is from its own user, as the kernel
+  names it: `<agency>-program-driver-suit-N`, or
+  `<agency>-program-driver-root` on a one-user box. Any other user exits 78
+  before it reaches the runner. It then requires the runner to run as that
+  suit and to be the main process of `<agency>-program-contained@N` or
+  `<agency>-program-open@N` (`@root` on a one-user box), built from the
+  agency and the suit's number. Before, it took its suit from the runner's
+  user and checked its own against it; root carries no agency, so a
+  one-user box can't work that way round.
+- A runner that runs as any user other than the driver's suit exits 78 at
+  start, as a unit pointed at another suit's runner did before: a restart
+  won't change it. Not listening yet, or not the unit's main process, still
+  exits 75.
+- **Breaking, settings:** `DRIVER_NAME` is gone. The driver's own user gives
+  its name; a leftover value is ignored.
+
+## 0.9.0
+
+For r4.
+
+- **Breaking:** on checked_json ^0.7.6, is_driver_unit_take_loop ^0.8.0,
+  is_logbook_client ^0.16.0, is_logbook_vocabulary ^0.11.0 (replacing
+  is_logbook_format), is_node_vocabulary ^0.1.0 (replacing is_shapes),
+  is_outcome_vocabulary ^0.5.0, is_program_request_vocabulary ^0.7.1,
+  is_trajectory_os_user_vocabulary ^0.3.0 (replacing is_pool_user_vocabulary),
+  is_driver_version_check ^0.10.0, is_unix_socket_user_check ^0.5.0 and
+  is_executor ^0.6.4.
+- **Breaking:** the driver reads the flight director's decisions through
+  is_flight_director_entries ^0.2.0, in place of is_airlock_api. It takes
+  `flight-director-decision-on-action` entries (an `AllowedRun`), not
+  `airlock-decision-on-action`, so it deploys with a flight director that
+  writes them.
+- **Breaking:** a run starts the file the allow names, its programs folder
+  and the program's name, as the flight director built it. The runner
+  starts it only if it is one of the programs it read, in the folder it
+  read them from, and the runner's socket carries that file, not a name.
+- **Breaking:** the serving entry names the programs folder, with its
+  symlinks followed as the runner read it, so every allow names files of
+  the release the runner started on, not whatever `current` points at
+  later.
+- **Breaking:** the driver takes every allow to its suit's driver,
+  whichever trajectory it was decided on, and no longer reads
+  `TRAJECTORY_WEARING_SUIT`. The logbook (is_logbook 0.17.1 and later)
+  refuses a take once the allow's trajectory has closed, and a suit is
+  assigned to another trajectory only after that.
+- A program may print text JSON can't hold: a lone surrogate, or a
+  noncharacter such as U+FDD0. The runner keeps it, with U+FFFD in place
+  of each such character, in every piece of output it reports, in the
+  outcome's stdout and stderr, and in why a program never started.
+- The runner stays up whatever a reply holds. If a reply still can't be
+  written, a piece of output is dropped (the outcome carries all of it) or
+  the outcome becomes `StoppedPartway`, and no exception leaves a
+  connection's handler, including one from a run's output or result,
+  which reached it wrapped in an `Error`. One used to end the runner and
+  every program it was running.
+- **Wire:** the runner's socket writes JSON keys in sorted order, as
+  checked_json 0.7 writes them. Both ends are this package's.
+- `ExecResult` is `RunResult`, as is_program_request_vocabulary 0.6.0
+  names it.
+
 ## 0.8.0
 
 Released only after the cutover: the cutover itself ships 0.7.2, on the

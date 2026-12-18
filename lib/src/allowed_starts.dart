@@ -1,59 +1,67 @@
 import 'dart:convert';
 
-import 'package:is_airlock_api/is_airlock_api.dart'
-    show
-        AirlockDecisionOnAction,
-        AllowedStart,
-        ForThisDriver,
-        NotForThisDriver,
-        ProgramDriver,
-        ProgramDriverProcessServing,
-        UnitRun,
-        outcomeOfProposedActionToJson;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
-import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody, TakeNonce;
+import 'package:is_flight_director_entries/is_flight_director_entries.dart'
+    show
+        AllowedRun,
+        FlightDirectorDecisionOnAction,
+        ForThisDriver,
+        NotForThisDriver;
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show Kind, TakeBody, TakeNonce, UserId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show EntryId;
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
 
 import 'runner_check.dart' show RunnerConfirmed;
 
-/// A start the airlock allowed this driver, as its decision entry holds it:
-/// exactly what runs, and the proposal its outcome answers.
+/// Runs the file an allow names, as the allow gives it, reporting each
+/// [Printed] to [report] as the program prints it.
+abstract interface class RunsAllowedFiles {
+  Future<Outcome<RunResult>> runFile(
+    AbsoluteProgramPath file,
+    Args args, {
+    required void Function(Printed printed) report,
+  });
+}
+
+/// A run the flight director allowed this driver, as its decision entry
+/// holds it: exactly what runs, and the proposal its outcome answers.
 final class StartToTake {
   const StartToTake._(this.proposed, this.allow);
 
   /// The proposal the decision answers, which the outcome names.
   final EntryId proposed;
 
-  final AllowedStart allow;
+  final AllowedRun allow;
 
-  ProgramName get program => allow.program;
+  /// The file to start: the announced programs folder and the program's
+  /// name, as the flight director built it.
+  AbsoluteProgramPath get file => allow.file;
   Args get args => allow.args;
 }
 
 /// The decision, take, serving and outcome entries of one program driver
-/// process: [run] of a unit of the program driver of the suit [runner]
-/// measured, running as [user].
+/// process: [run] of a unit of the program driver whose suit's runner
+/// [runner] confirmed, running as [user].
 ///
-/// The driver is built from the runner the kernel named, never from a name
-/// in configuration, so a unit can't be pointed at another suit's starts.
+/// The driver is built from the users the kernel named for this process and
+/// its runner, never from a name in configuration, so a unit can't be
+/// pointed at another suit's starts.
 final class StartTakeEntries
-    implements ReadsAndWritesTakeEntries<StartToTake, ExecResult> {
+    implements ReadsAndWritesTakeEntries<StartToTake, RunResult> {
   StartTakeEntries({
     required RunnerConfirmed runner,
     required UnitRun run,
     required this.user,
+    required ProgramsFolder programsFolder,
     required Iterable<ProgramName> installedPrograms,
   }) : driver = runner.driver,
        _serving = ProgramDriverProcessServing(
-         suit: runner.suit,
+         user: runner.user,
          run: run,
+         programsFolder: programsFolder,
          installedPrograms: installedPrograms,
        );
 
@@ -70,25 +78,31 @@ final class StartTakeEntries
 
   @override
   Set<Kind> get kinds => {
-    Kind.airlockDecisionOnAction,
+    Kind.flightDirectorDecisionOnAction,
     Kind.take,
     Kind.outcomeOfProposedAction,
   };
 
-  /// A [FormatException] for a decision that can't be read, or an allow to
-  /// this driver that isn't a start, which the take loop reports and skips.
+  /// Every allow to this driver, whichever trajectory it was decided on:
+  /// the logbook refuses a take once the allow's trajectory has closed, and
+  /// the deck chief assigns this suit again only after that. A
+  /// [FormatException] for a decision that can't be read, or an allow to
+  /// this driver that isn't a run, which the take loop reports and skips.
   @override
   StartToTake? allowed(Entry entry) {
-    if (entry.kind != Kind.airlockDecisionOnAction) return null;
-    return switch (AirlockDecisionOnAction.readForDriver(entry.body, driver)) {
+    if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
+    return switch (FlightDirectorDecisionOnAction.readForDriver(
+      entry.body,
+      driver,
+    )) {
       NotForThisDriver() => null,
       ForThisDriver(
-        entry: AirlockDecisionOnAction(:final proposed),
-        allow: final AllowedStart allow,
+        entry: FlightDirectorDecisionOnAction(:final proposed),
+        allow: final AllowedRun allow,
       ) =>
         StartToTake._(proposed, allow),
       ForThisDriver() => throw FormatException(
-        'an allow to $driver that is not a start',
+        'an allow to $driver that is not a run',
       ),
     };
   }
@@ -114,7 +128,7 @@ final class StartTakeEntries
   }
 
   @override
-  EntryToWrite outcome(StartToTake action, Outcome<ExecResult> outcome) => (
+  EntryToWrite outcome(StartToTake action, Outcome<RunResult> outcome) => (
     kind: Kind.outcomeOfProposedAction,
     body: utf8.encode(
       jsonEncode(
@@ -127,22 +141,21 @@ final class StartTakeEntries
   );
 }
 
-/// The program driver's take loop: takes each start the airlock allows
+/// The program driver's take loop: takes each run the flight director allows
 /// [entries]' driver, has [runner] carry it out, and records the outcome.
 ///
 /// What the program prints while it runs is dropped: the outcome carries
 /// all of it, up to the runner's limit.
-DriverUnitTakeLoop<StartToTake, ExecResult> takeLoopOfAllowedStarts({
+DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   required StartTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,
-  required RunsPrograms runner,
+  required RunsAllowedFiles runner,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
 }) => DriverUnitTakeLoop(
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (start) =>
-      runner.runProgram(start.program, start.args, report: (_) {}),
+  perform: (start) => runner.runFile(start.file, start.args, report: (_) {}),
   onProblem: onProblem,
 );

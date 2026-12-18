@@ -2,18 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:is_airlock_api/is_airlock_api.dart';
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
-import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody, TakeNonce;
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    show ProgramDriver, UnitRun;
+import 'package:is_flight_rules/is_flight_rules.dart'
+    show DenialReason, RefusedByRules;
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
-import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show Kind, TakeBody, TakeNonce, UserId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show NumberedSuit;
 import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show TrajectoryId;
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -51,6 +52,7 @@ void main() {
       runner: await runnerOf(suit1, File('${dir.path}/s')),
       run: run,
       user: me,
+      programsFolder: testProgramsFolder,
       installedPrograms: [sh],
     );
   });
@@ -60,39 +62,55 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Entry decision(Suit suit, {DenialReason? refused}) => entryOf(
-    Kind.airlockDecisionOnAction,
+  Entry decision(NumberedSuit suit, {DenialReason? refused}) => entryOf(
+    Kind.flightDirectorDecisionOnAction,
     decidedStart(
       sh,
-      Args(['-c', 'true']),
+      Args.parse(['-c', 'true'])!,
       trajectory: trajectory,
       suit: suit,
       refused: refused,
     ).body,
   );
 
-  test('a start allowed to its suit\'s driver is one to take', () {
+  test('a run allowed to its suit\'s driver is one to take', () {
     final decided = decidedStart(
       sh,
-      Args(['-c', 'true']),
+      Args.parse(['-c', 'true'])!,
       trajectory: trajectory,
       suit: suit1,
     );
     final start = entries.allowed(
-      entryOf(Kind.airlockDecisionOnAction, decided.body),
+      entryOf(Kind.flightDirectorDecisionOnAction, decided.body),
     )!;
-    expect(start.program, sh);
+    expect(start.file, testProgramsFolder.fileFor(sh));
     expect(start.args.args, ['-c', 'true']);
     expect(start.proposed, decided.proposed);
   });
 
-  test('a start allowed to another suit\'s driver, or denied, is not', () {
+  test('a run allowed to another suit\'s driver, or denied, is not', () {
     expect(entries.allowed(decision(suit2)), isNull);
     expect(
       entries.allowed(
         decision(suit1, refused: const RefusedByRules('not this one')),
       ),
       isNull,
+    );
+  });
+
+  test('a run allowed on any trajectory is one to take: the logbook, not '
+      'the driver, refuses one once its trajectory has closed', () {
+    final elsewhere = decidedStart(
+      sh,
+      Args.parse(['-c', 'true'])!,
+      trajectory: TrajectoryId.parse('a2' * 32)!,
+      suit: suit1,
+    );
+    expect(
+      entries.allowed(
+        entryOf(Kind.flightDirectorDecisionOnAction, elsewhere.body),
+      ),
+      isNotNull,
     );
   });
 
@@ -103,7 +121,10 @@ void main() {
   test('a decision that can not be read throws, so the loop skips it', () {
     expect(
       () => entries.allowed(
-        entryOf(Kind.airlockDecisionOnAction, utf8.encode('allow nonsense')),
+        entryOf(
+          Kind.flightDirectorDecisionOnAction,
+          utf8.encode('allow nonsense'),
+        ),
       ),
       throwsFormatException,
     );
@@ -123,7 +144,7 @@ void main() {
       nonce: nonce,
     ));
     expect(
-      entries.readTake(entryOf(Kind.airlockDecisionOnAction, other)),
+      entries.readTake(entryOf(Kind.flightDirectorDecisionOnAction, other)),
       isNull,
     );
   });
@@ -136,6 +157,6 @@ void main() {
   });
 
   test('the driver is built from the runner\'s suit', () {
-    expect(entries.driver, ProgramDriver(suit1));
+    expect(entries.driver, ProgramDriver(driver1));
   });
 }

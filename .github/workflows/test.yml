@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     container: dart:stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # As root every path is the driver's own and InstalledPrograms refuses
       # them all, so the tests run as an ordinary user.
       - name: Add a user to run as

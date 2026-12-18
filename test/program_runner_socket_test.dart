@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_driver/src/runner_wire.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
 final me = UserId.parse(
@@ -21,6 +21,9 @@ void main() {
   late Directory dir;
   late Directory root;
   late File socket;
+  late ProgramsFolder programsFolder;
+
+  AbsoluteProgramPath shFile() => programsFolder.fileFor(sh);
 
   setUp(() async {
     // A Unix socket's path is short on macOS, so not under the test's own
@@ -29,6 +32,9 @@ void main() {
     root = await Directory('${dir.path}/home').create();
     socket = File('${dir.path}/s');
     await Link('${dir.path}/programs/sh').create('/bin/sh', recursive: true);
+    programsFolder = ProgramsFolder.parse(
+      Directory('${dir.path}/programs').resolveSymbolicLinksSync(),
+    )!;
   });
   tearDown(() => dir.delete(recursive: true));
 
@@ -66,11 +72,15 @@ void main() {
     });
   }
 
-  Future<Outcome<ExecResult>> run(
+  Future<Outcome<RunResult>> run(
     ProgramRunnerSocket runner,
     String script, {
     void Function(Printed printed)? report,
-  }) => runner.runProgram(sh, Args(['-c', script]), report: report ?? (_) {});
+  }) => runner.runFile(
+    shFile(),
+    Args.parse(['-c', script])!,
+    report: report ?? (_) {},
+  );
 
   test('runs a program through a confirmed runner', () async {
     await startRunner();
@@ -80,7 +90,7 @@ void main() {
       'echo hi; touch ran',
       report: printed.add,
     );
-    final exited = (out as Ran<ExecResult>).output as Exited;
+    final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 0);
     expect(exited.stdout, 'hi\n');
     expect([for (final p in printed) p.text], ['hi\n']);
@@ -135,8 +145,8 @@ void main() {
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    expect(out, isA<StoppedPartway<ExecResult>>());
-    expect((out as StoppedPartway<ExecResult>).done, isNull);
+    expect(out, isA<StoppedPartway<RunResult>>());
+    expect((out as StoppedPartway<RunResult>).done, isNull);
   });
 
   test('says it may have run when the runner answers nonsense', () async {
@@ -148,20 +158,19 @@ void main() {
       ProgramRunnerSocket(socket, confirmRunner: accepted),
       'true',
     );
-    final why = (out as StoppedPartway<ExecResult>).why;
+    final why = (out as StoppedPartway<RunResult>).why;
     expect(why, contains('unreadable'));
     expect(why, isNot(contains(token)));
   });
 
   test('asks the runner which programs it runs', () async {
     await startRunner();
-    expect(
-      await ProgramRunnerSocket(
-        socket,
-        confirmRunner: accepted,
-      ).installedPrograms(),
-      {sh},
-    );
+    final installed = await ProgramRunnerSocket(
+      socket,
+      confirmRunner: accepted,
+    ).installed();
+    expect(installed.folder, programsFolder);
+    expect(installed.programs, {sh});
   });
 
   test('does not ask a runner it can not confirm', () async {
@@ -170,7 +179,7 @@ void main() {
       ProgramRunnerSocket(
         socket,
         confirmRunner: (_) async => 'not MainPID',
-      ).installedPrograms(),
+      ).installed(),
       throwsA(isA<InstalledProgramsUnknown>()),
     );
   });
