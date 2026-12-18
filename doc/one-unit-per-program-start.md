@@ -8,7 +8,9 @@ allowed starts from the logbook and writes their outcomes.
 Status: proposed, folded after two cross-family strikes (`TEMPER.md`,
 rounds 1 and 2: RECAST from all four families each time). A spike and six
 tests on a VM (Ubuntu 24.04, systemd 255, `ptrace_scope` 1) showed each
-claim marked **seen** below. Nothing else here has run yet.
+claim marked **seen** below. Nothing else here has run yet. Brought up to
+r4's agency names and the driver's identity from its own user
+(is_program_driver 0.10.0) after round 2.
 
 ## What's wrong with the runner
 
@@ -16,10 +18,18 @@ The driver and the runner are two users because the user the logbook
 trusts must never run the agent's code (`program-driver-and-runner.md`,
 "Why two"). That reason stands, and this design keeps two users.
 
+Names below follow r4: `<agency>` is the stack's agency (`hart` in the
+examples) and `N` the suit's number. The suit is the user
+`<agency>-suit-N`, its program driver the user
+`<agency>-program-driver-suit-N` in unit `<agency>-program-driver@N`. On a
+one-user box the suit is `root` and the instance is `@root`; see "A
+one-user box".
+
 What goes wrong is where the runner's socket lives. The runner is
-`program-contained@suit-N` or `program-open@suit-N`, running as `suit-N`.
-Its socket is in `/run/program/suit-N/`, a folder `suit-N` owns. The
-agent's code runs as `suit-N` too, so it can delete the socket and listen
+`<agency>-program-contained@N` or `<agency>-program-open@N`, running as
+`<agency>-suit-N`. Its socket is in `/run/program/<agency>-suit-N/`, a
+folder the suit owns. The agent's code runs as the suit too, so it can
+delete the socket and listen
 in its place. Everything this package does to defend against that exists
 only because of that folder:
 
@@ -30,48 +40,50 @@ only because of that folder:
 - the version-slice match the doc planned and never built;
 - the driver's 30 s wait for the runner, its exit 75, and the start race
   infra saw on syd, where the driver starts before the runner listens;
-- the driver's membership of group `suit-N`, which it needs only to reach
-  the socket.
+- the driver's membership of group `<agency>-suit-N`, which it needs only
+  to reach the socket;
+- `PROGRAM_RUNNER_SOCKET`, a path infra writes into the driver's unit by
+  hand. It repeats what the driver's own user already says.
 
 A second problem is separate from the socket: a program's leftover
 processes can outlive its run. The runner lives as long as the assignment,
 and so can anything a program leaves behind. Infra saw
 `program-open@suit-N` still running after its trajectory ended (18-24
-Nov).
+Nov, before r4's names).
 
 ## The shape
 
 Systemd holds the socket and runs each program in its own unit.
 
 For each suit, and each network mode, infra installs a socket and a
-run template. The contained pair for `suit-1`:
+run template. The contained pair for agency `hart`'s suit 1:
 
 ```ini
-# program-contained-suit-1.socket
+# hart-program-contained-1.socket
 [Unit]
-BindsTo=program-driver@suit-1.service file-driver@suit-1.service
+BindsTo=hart-program-driver@1.service hart-file-driver@1.service
 [Socket]
-ListenStream=/run/program-start/suit-1.sock
+ListenStream=/run/program-start/hart-suit-1.sock
 Accept=yes
 MaxConnections=<well above the driver's cap, see "How many runs at once">
 TriggerLimitIntervalSec=0
 SocketUser=root
-SocketGroup=program-driver-suit-1
+SocketGroup=hart-program-driver-suit-1
 SocketMode=0660
 DirectoryMode=0755
 ExecStartPre=<the one-way-at-a-time guard, see "Assigning a suit">
 
-# program-contained-suit-1@.service
+# hart-program-contained-1@.service
 [Unit]
-Requires=program-contained-suit-1.socket
-StopPropagatedFrom=program-contained-suit-1.socket
-After=program-contained-suit-1.socket
-BindsTo=program-driver@suit-1.service
-After=program-driver@suit-1.service
+Requires=hart-program-contained-1.socket
+StopPropagatedFrom=hart-program-contained-1.socket
+After=hart-program-contained-1.socket
+BindsTo=hart-program-driver@1.service
+After=hart-program-driver@1.service
 [Service]
-User=suit-1
-Group=suit-1
-Slice=program-runs-suit-1.slice
+User=hart-suit-1
+Group=hart-suit-1
+Slice=hart-program-runs-1.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -82,19 +94,24 @@ KillMode=control-group
 TimeoutStopSec=15
 CollectMode=inactive-or-failed
 UMask=0007
-BindPaths=/home/suit-1
-NoExecPaths=/home/suit-1
+BindPaths=/home/hart-suit-1
+NoExecPaths=/home/hart-suit-1
 ProtectHome=tmpfs
 ProtectSystem=strict
 PrivateNetwork=true
 RestrictAddressFamilies=AF_UNIX
-# ...and the rest of today's program-contained@.service sandbox. The open
-# file has today's program-open@.service network lines instead, with its
-# resolv.conf bind naming this release's directory, not `current`.
+# ...and the rest of today's <agency>-program-contained@.service sandbox.
+# The open file has today's <agency>-program-open@.service network lines
+# instead, with its resolv.conf bind naming this release's directory, not
+# `current`.
 ```
 
+The socket's path, its group and the run's user are all built from the
+same agency and number, so infra's template fills in two values, not
+five.
+
 The run file has no `SupplementaryGroups=`, so a run gets only the groups
-`/etc/group` gives `suit-N`. Infra's deploy checks that `suit-N` is in
+`/etc/group` gives the suit. Infra's deploy checks that the suit is in
 neither `senders` nor `readers`, and a test run checks `id -G` names
 neither, so a run can't reach the logbook.
 
@@ -123,7 +140,8 @@ request, runs the program through the executor, writes `Starting`, then
 `Reported` lines, then `Finished`, and exits. It takes the suit's home from
 its own uid, so the suit is named once, in `User=`.
 
-**Seen:**
+**Seen** (the VM ran before r4, so its users are `suit-1` and
+`program-driver-suit-1`, with no agency):
 
 - The program ran as `suit-1`, with only `lo`, in its own unit
   (`program-start-suit-1@0-3325-1000.service`). The instance name holds the
@@ -172,7 +190,7 @@ started found no socket in `/proc/self/fd`.
 FFI reads block, so watching the connection for the driver hanging up
 while the program runs takes its own isolate.
 
-**A sibling run of the same suit.** Two runs of `suit-1` share a uid, and
+**A sibling run of the same suit.** Two runs of one suit share a uid, and
 run A's program is not a descendant of run B's `program_start`. With the
 same uid, run A could take B's connection with `pidfd_getfd`, or write into
 B's memory with `process_vm_writev`, and forge B's outcome. Today only
@@ -222,10 +240,10 @@ question.
 
 ## Why the files are written per suit
 
-Infra's units today are templates: one `program-contained@.service` serves
-every suit through `%i`. That can't carry over. With `Accept=yes`, the
-per-connection unit's instance name is the connection's
-(`0-1668-1000`), not the suit's. **Seen:** a templated
+Infra's units today are templates: one `<agency>-program-contained@.service`
+serves every suit through `%i`, the suit's number. That can't carry over.
+With `Accept=yes`, the per-connection unit's instance name is the
+connection's (`0-1668-1000`), not the suit's. **Seen:** a templated
 `prog-contained@suit-1.socket` started `prog-contained@0-1668-1000.service`,
 whose `User=%i` named no user and failed with exit 217.
 
@@ -238,11 +256,11 @@ are a fixed list on each box.
 
 The socket is the assignment. It holds its drivers, and they hold it.
 
-- **Assigning the suit** starts `program-contained-suit-N.socket` or
-  `program-open-suit-N.socket`. Its `BindsTo=` starts the program driver
+- **Assigning the suit** starts `<agency>-program-contained-N.socket` or
+  `<agency>-program-open-N.socket`. Its `BindsTo=` starts the program driver
   and the file driver. Its `ExecStartPre=` guard refuses loudly while any
   of these is active, activating or deactivating: the other mode's socket,
-  `suit-wipe@suit-N`, or any unit in `program-runs-suit-N.slice`. The last
+  `<agency>-suit-wipe@N`, or any unit in `<agency>-program-runs-N.slice`. The last
   one catches a run of the old assignment that is still stopping, such as one
   stuck in uninterruptible sleep past its stop timeout.
 - **Unassigning it** is one stop of the socket. `StopPropagatedFrom=` ends
@@ -258,9 +276,9 @@ The socket is the assignment. It holds its drivers, and they hold it.
   `Restart=no`: the one thing restarted is the assignment, by starting the
   socket again. A driver that also restarted itself would fight the
   socket's bond to it.
-- **Wiping** keeps its loud refusal. `suit-wipe@` refuses while either
-  socket is active, activating or deactivating. Then, as root
-  (`ExecStartPre=+/usr/bin/systemctl stop program-runs-suit-N.slice`), it
+- **Wiping** keeps its loud refusal. `<agency>-suit-wipe@N` refuses while
+  either socket is active, activating or deactivating. Then, as root
+  (`ExecStartPre=+/usr/bin/systemctl stop <agency>-program-runs-N.slice`), it
   stops the run slice, and refuses if any unit is still in it. A run that
   survives a stop holds the home, and a wipe under it would delete files a
   process still uses. `CollectMode=inactive-or-failed` keeps a failed run
@@ -292,8 +310,8 @@ units becomes `BindsTo=` and `After=` the two sockets; a unit bound to a
 socket that isn't running stays down. The driver unit keeps these
 lines, listed here so generating the files can't drop them:
 
-- `SupplementaryGroups=senders readers`: the driver leaves group `suit-N`,
-  and these two are how it reaches the logbook;
+- `SupplementaryGroups=senders readers`: the driver leaves group
+  `<agency>-suit-N`, and these two are how it reaches the logbook;
 - `ExecStopPost=` writing the `stopped` entry, with `TimeoutStopSec=60` for
   its retries;
 - `StartLimitIntervalSec=` and `StartLimitBurst=` as today;
@@ -313,21 +331,29 @@ to prevent.
 
 ## What the driver changes
 
-- It connects to `/run/program-start/suit-N.sock` for each start, and
-  checks nothing about the listener: only root can have put that socket
-  there. `runner_check.dart`, `RunnerConfirmed`, the `Pidfd` use and the
-  `systemctl` read go.
-- **It takes its suit from its own user name** (`program-driver-suit-N`),
-  which it already checks against `DRIVER_NAME`. Today it reads the suit
-  from the listener's user, which is now root. A unit pointed at another
-  suit's socket can't connect: the socket's group is that suit's driver
-  user.
+Since 0.10.0 the driver already takes its identity from its own user: it
+parses the user the kernel reports for it as a `ProgramDriverUser`, which
+gives its agency and its suit, and any other user exits 78. `DRIVER_NAME`
+is gone. This design keeps that and builds on it.
+
+- **It builds the socket's path from its own user**:
+  `/run/program-start/<agency>-suit-N.sock`, or
+  `/run/program-start/<agency>-root.sock` on a one-user box.
+  `PROGRAM_RUNNER_SOCKET` goes, so no unit file can point a driver at
+  another suit's socket. A wrong path could only come from a wrong user,
+  and the user is the one thing the driver doesn't read from
+  configuration.
+- It checks nothing about the listener: only root can have put that
+  socket there. `runner_check.dart`, `RunnerConfirmed`, the `Pidfd` use,
+  the `systemctl` read and the `SO_PEERCRED` check that the listener is
+  its suit all go. If a driver ever did connect to another suit's socket,
+  the socket's group (that suit's driver user) refuses it.
 - It reads the installed programs itself, with `InstalledPrograms.read`,
   which already checks each file is root's and writable by no one else.
   It reads them from the release directory the run files name, so the
   programs it announces are the ones a run can start. That folder must be
   root's and readable by the driver (mode `0755`), since the driver leaves
-  group `suit-N`. Infra's deploy checks both. The installed-programs
+  group `<agency>-suit-N`. Infra's deploy checks both. The installed-programs
   request on the wire goes.
 - It has nothing to wait for at start, because the driver starts with the
   socket. Exit 75 for "runner not ready" goes.
@@ -401,6 +427,8 @@ them. What it does rely on: output caps, `NothingRan` versus
 
 ## What this moves in trust
 
+This is for numbered suits; for `root`, see "A one-user box".
+
 - **Now possible:** systemd accepts the connection and starts the run, so
   the unit files' user and sandbox settings are what keep a program in its
   suit, where today the runner process's own settings are. The settings
@@ -414,6 +442,34 @@ them. What it does rely on: output caps, `NothingRan` versus
   `close_range`, as today.
 
 The airlock's trust is unchanged: it never connects to this socket.
+
+## A one-user box
+
+On a box one person owns and trusts the agent with, r4's suit is `root`
+itself (`OneUser.root`): the socket is `<agency>-program-contained-root.socket`
+and so on, and the driver is `<agency>-program-driver-root`. The shape
+carries over: one socket and run template for `root`, the same edges,
+the driver reading its suit from its user.
+
+The defences don't. A run there runs as root, so:
+
+- it can delete or replace `/run/program-start/<agency>-root.sock`;
+- being non-dumpable doesn't stop a sibling run, since root has
+  `CAP_SYS_PTRACE`;
+- it can write to the logbook's sockets, whatever its groups.
+
+The owner has chosen to trust the agent with the whole machine, so this
+is the box's premise, not a hole. But on a one-user box this design buys
+the unit edges (no leftover processes, no run outliving its driver or
+assignment) and nothing in trust. Every "no longer possible" in "What
+this moves in trust" is for numbered suits only.
+
+Today's units have no `root` case to carry over. In infra's r4 units
+(https://github.com/intersyntactic/infra/pull/103) only the agent loop
+has `@root`. `<agency>-program-contained@root` would run as
+`<agency>-suit-root`, a user that doesn't exist. Generating the files per
+suit, as this design does, removes that trap: the generator writes
+`User=root` for `OneUser.root`, and never builds the name from a string.
 
 ## Named tradeoffs
 
@@ -447,7 +503,9 @@ The airlock's trust is unchanged: it never connects to this socket.
 
 - **Infra (infra-57):** generate the socket and run files per suit and
   mode from one template, naming the release directory in all three
-  places; retire `program-contained@`/`program-open@` as services; move
+  places, with `User=root` for a one-user box; retire
+  `<agency>-program-contained@`/`<agency>-program-open@` as services; drop
+  `PROGRAM_RUNNER_SOCKET` and the suit's group from the driver unit; move
   the socket and wipe guards and add the slice to both; make the drivers
   `Restart=no`, bound to the socket and it to them; move the polkit rule
   to the socket names; change the drivers' groups; deploy by
@@ -456,8 +514,8 @@ The airlock's trust is unchanged: it never connects to this socket.
   `readers`.
 - **program_driver:** `bin/program_start.dart`, non-dumpable, with the
   connection on a private fd and `Starting` before the program; the driver's
-  connect, its connection cap, its retry on a failed connect and its
-  programs read; the request as one line with the connection held open;
+  connect, its connection cap, its retry on a failed connect, its programs read, and the socket's path
+  built from its `ProgramDriverUser`; the request as one line with the connection held open;
   deleting the runner service, its check and its socket code. The planned
   rename of the runner to `program_runner` is then unnecessary: there is
   no runner to name.
