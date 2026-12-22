@@ -4,7 +4,7 @@ intersyntactic's `RunsPrograms` (from [is_program_request_vocabulary](https://pu
 it starts the programs the airlock has decided, such as `git` or `dart`, and
 reports what each prints while it runs, then how it ended.
 
-`ProgramDriver` is a service of its own, run for a suit (`suit-N`): an OS
+`ProgramDriver` is a service of its own, run for a suit (`<agency>-suit-N`): an OS
 user and its home folder. The deck chief assigns each of a trajectory's
 programs its own OS user: the agent loop runs as `loop-N`, and the programs
 started for the trajectory run as its suit, so they can do what that user
