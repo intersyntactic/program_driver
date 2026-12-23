@@ -26,10 +26,10 @@ Under (a), the user the logbook trusts never runs the agent's code:
 | runs agent code | never | always: that is its job |
 
 The **runner** is today's service, unchanged. It listens on
-`/run/program/suit-N/driver.sock`, accepts one user, runs the program it is
+`/run/is-<agency>-program/<agency>-suit-N/driver.sock`, accepts one user, runs the program it is
 given from the programs folder, and streams `Reported` then `Finished`. Only
 its caller changes: `PROGRAM_DRIVER_CALLER` goes from `airlock` to
-`program-driver-suit-N`.
+`<agency>-program-driver-suit-N`.
 
 The **driver** is new in this shape: a second executable in this package, built on
 is_allowed_action_taker. Its `perform` is what the airlock's
@@ -43,29 +43,29 @@ versions.
 
 The runner checks the caller's user, as today: `SocketUserCheck.only`
 reads the peer's uid from the kernel and accepts only
-`program-driver-suit-N`. A user check is enough here, and no unit check is
-needed. The only process that runs as `program-driver-suit-N` is the
-driver, which never runs agent code, and no `suit-N` process can take on
+`<agency>-program-driver-suit-N`. A user check is enough here, and no unit check is
+needed. The only process that runs as `<agency>-program-driver-suit-N` is the
+driver, which never runs agent code, and no `<agency>-suit-N` process can take on
 another uid. A unit check between two processes of the same user rests on
 `kernel.yama.ptrace_scope`. A check between two different users rests on
 nothing beyond the kernel's ordinary rule that one user cannot act as
 another.
 
-The driver's user joins group `suit-N` so it can reach the socket
+The driver's user joins group `<agency>-suit-N` so it can reach the socket
 (`RuntimeDirectoryMode=0750`, socket `0660`), as the airlock's user does
 today. That membership runs in one direction only: it lets the driver reach
-`suit-N`'s files, but gives `suit-N` nothing over the driver.
+`<agency>-suit-N`'s files, but gives `<agency>-suit-N` nothing over the driver.
 
 ### Is that really the runner on the other end?
 
 This is the edge the split adds.
 
-The socket's folder, `RuntimeDirectory=program/%i`, is owned by `suit-N`.
-The agent's code runs as `suit-N`, so it can delete `driver.sock` and listen
+The socket's folder, `RuntimeDirectory=is-<agency>-program/<agency>-suit-%i`, is owned by `<agency>-suit-N`.
+The agent's code runs as `<agency>-suit-N`, so it can delete `driver.sock` and listen
 at that path itself. A program that did this would receive the next approved
 start, with its arguments and stdin, and could answer with any outcome it
 liked. Checking the user doesn't catch it, because the impostor is
-`suit-N` too. Checking the unit or the version slice doesn't catch it either: the
+`<agency>-suit-N` too. Checking the unit or the version slice doesn't catch it either: the
 agent's programs are the runner's children, in the runner's own cgroup and
 version slice.
 
@@ -144,13 +144,13 @@ means getting hold of that socket's file descriptor:
   is the agent's ancestor. On syd `ptrace_scope` is 1 (infra-a5, 5 Dec).
 
 So this one edge does rest on a kernel setting. It can't be avoided: the
-runner has to be `suit-N` to start programs as `suit-N`, without root or
+runner has to be `<agency>-suit-N` to start programs as `<agency>-suit-N`, without root or
 transient units, which Nick turned down as too complex. But only the
 **content of a start's own outcome** rests on it. The takes, the other
 outcomes and the reads all sit behind a user boundary.
 
 Systemd socket activation was also considered: a root-owned folder, with
-the socket's group set to `program-driver-suit-N`. It would remove the
+the socket's group set to `<agency>-program-driver-suit-N`. It would remove the
 rebinding path outright, but `dart:io` can't adopt a listening socket it is
 handed: `ResourceHandle` turns into a file, a socket, a datagram socket or
 a pipe, never a `ServerSocket`, and has no way to wrap a raw descriptor.
@@ -175,7 +175,7 @@ An unknown `done` is written with no `done` key (is_outcome_vocabulary
 0.3.0).
 
 The program is still checked where it is today. The runner refuses a name
-that isn't in its programs folder, and a folder outside `/home/suit-N`.
+that isn't in its programs folder, and a folder outside `/home/<agency>-suit-N`.
 
 **The standing duty** (§2). A start is never a read. So every take this
 user left behind from an earlier life gets a `StoppedPartway` with what
@@ -216,14 +216,14 @@ Nothing changes in production until the cutover (step D):
   driver);
 - the driver ships in this package and is not started by any unit;
 - at the cutover, infra adds the driver's unit and user, puts
-  `program-driver-suit-N` in the `driver:` line and in group `suit-N`, and
-  sets the runner's `PROGRAM_DRIVER_CALLER` to `program-driver-suit-N`.
+  `<agency>-program-driver-suit-N` in the `driver:` line and in group `<agency>-suit-N`, and
+  sets the runner's `PROGRAM_DRIVER_CALLER` to `<agency>-program-driver-suit-N`.
   That one setting turns the airlock's old path off.
 
 ## Names
 
 The new process is **the program driver**. Its user
-(`program-driver-suit-N`), its unit and its `driver:` line already call it
+(`<agency>-program-driver-suit-N`), its unit and its `driver:` line already call it
 that, and in the dispatch design a driver is the driver unit: it takes
 from the logbook and records the outcome. Today's service becomes **the
 program runner**, because running programs as the suit is now all it does.
@@ -251,13 +251,13 @@ in `pubspec.yaml`'s `executables:`, and no unit starts it.
 
 ## For tool-7a's review
 
-- The `driver:` line maps `program-driver-suit-N` to the driver's unit. No
-  `driver:` or `reads:` line names `suit-N`.
+- The `driver:` line maps `<agency>-program-driver-suit-N` to the driver's unit. No
+  `driver:` or `reads:` line names `<agency>-suit-N`.
 - An outcome on a take is accepted only from the live taker. The runner
   never writes to the logbook.
 - Driver-unit reads are checked by unit. Only the driver reads; the runner
   has no logbook connection at all.
-- The runner's socket: callers are checked by user (`program-driver-suit-N`
+- The runner's socket: callers are checked by user (`<agency>-program-driver-suit-N`
   only); the runner itself is checked by `MainPID` through the listener's
   pidfd; the residual is fd theft, closed by `close_range` and
   `ptrace_scope` ≥ 1.

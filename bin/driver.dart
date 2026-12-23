@@ -4,7 +4,7 @@
 /// runner carry each out, and records its outcome.
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
-///       PROGRAM_RUNNER_SOCKET=/run/program/hart-suit-3/driver.sock \
+///       PROGRAM_RUNNER_SOCKET=/run/is-hart-program/hart-suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
 ///       dart run bin/driver.dart
