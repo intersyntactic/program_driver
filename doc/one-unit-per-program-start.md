@@ -27,7 +27,7 @@ one-user box".
 
 What goes wrong is where the runner's socket lives. The runner is
 `<agency>-program-contained@N` or `<agency>-program-open@N`, running as
-`<agency>-suit-N`. Its socket is in `/run/program/<agency>-suit-N/`, a
+`<agency>-suit-N`. Its socket is in `/run/is-<agency>-program/<agency>-suit-N/`, a
 folder the suit owns. The agent's code runs as the suit too, so it can
 delete the socket and listen
 in its place. Everything this package does to defend against that exists
@@ -401,7 +401,7 @@ the socket's limit out of reach, the two numbers never have to agree.
 ## A deploy during an assignment
 
 The run files name the release directory, not
-`/opt/intersyntactic-suits/current`, in three places: `ExecStart=`,
+`/opt/is-<agency>-suits/current`, in three places: `ExecStart=`,
 `PROGRAM_START_PROGRAMS`, and the open file's `resolv.conf` bind. So the
 driver's announced programs and every run's binary come from one release.
 
