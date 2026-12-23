@@ -213,8 +213,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "feat/byte-stdin-stdout"
-      resolved-ref: "41194ecf1c924a8d38163517e74d3aec43791ca4"
+      ref: "5a1c54a"
+      resolved-ref: "5a1c54aaeb9f6cc9f68c831a04492dd88b7b53ce"
       url: "https://github.com/intersyntactic/executor"
     source: git
     version: "0.7.0"

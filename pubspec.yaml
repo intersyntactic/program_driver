@@ -42,7 +42,7 @@ dependency_overrides:
   is_executor:
     git:
       url: https://github.com/intersyntactic/executor
-      ref: feat/byte-stdin-stdout
+      ref: 5a1c54a
   is_program_request_vocabulary:
     git:
       url: https://github.com/intersyntactic/program_request_vocabulary
