@@ -212,11 +212,10 @@ packages:
   is_executor:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "5a1c54a"
-      resolved-ref: "5a1c54aaeb9f6cc9f68c831a04492dd88b7b53ce"
-      url: "https://github.com/intersyntactic/executor"
-    source: git
+      name: is_executor
+      sha256: b9bfc592c80b14dd68ae85fad1a5f0a3cd72a95d2437c8eac45d470551192319
+      url: "https://pub.dev"
+    source: hosted
     version: "0.7.0"
   is_file_request_vocabulary:
     dependency: transitive
@@ -301,11 +300,10 @@ packages:
   is_program_request_vocabulary:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "feat/fetched-and-built-files"
-      resolved-ref: "9436deaeca5041a9c0db7b0a1d06128bf97b8aea"
-      url: "https://github.com/intersyntactic/program_request_vocabulary"
-    source: git
+      name: is_program_request_vocabulary
+      sha256: e67a8050c5b1c5df6d3a4beeff2a85ed085614d9f865c2646e9793de8e93564a
+      url: "https://pub.dev"
+    source: hosted
     version: "0.8.0"
   is_relative_path_vocabulary:
     dependency: "direct dev"
