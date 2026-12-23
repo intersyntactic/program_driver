@@ -26,7 +26,7 @@ Under (a), the user the logbook trusts never runs the agent's code:
 | runs agent code | never | always: that is its job |
 
 The **runner** is today's service, unchanged. It listens on
-`/run/program/<agency>-suit-N/driver.sock`, accepts one user, runs the program it is
+`/run/is-<agency>-program/<agency>-suit-N/driver.sock`, accepts one user, runs the program it is
 given from the programs folder, and streams `Reported` then `Finished`. Only
 its caller changes: `PROGRAM_DRIVER_CALLER` goes from `airlock` to
 `<agency>-program-driver-suit-N`.
@@ -60,7 +60,7 @@ today. That membership runs in one direction only: it lets the driver reach
 
 This is the edge the split adds.
 
-The socket's folder, `RuntimeDirectory=program/<agency>-suit-%i`, is owned by `<agency>-suit-N`.
+The socket's folder, `RuntimeDirectory=is-<agency>-program/<agency>-suit-%i`, is owned by `<agency>-suit-N`.
 The agent's code runs as `<agency>-suit-N`, so it can delete `driver.sock` and listen
 at that path itself. A program that did this would receive the next approved
 start, with its arguments and stdin, and could answer with any outcome it

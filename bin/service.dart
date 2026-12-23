@@ -1,7 +1,7 @@
 /// Runs the program driver (see `ProgramDriver`), as the suit the deck chief
 /// assigned to the programs started for a trajectory:
 ///
-///     PROGRAM_DRIVER_SOCKET=/run/program/hart-suit-3/driver.sock \
+///     PROGRAM_DRIVER_SOCKET=/run/is-hart-program/hart-suit-3/driver.sock \
 ///       PROGRAM_DRIVER_CALLER=hart-program-driver-suit-3 \
 ///       PROGRAM_DRIVER_ROOT=/home/hart-suit-3 \
 ///       PROGRAM_DRIVER_PROGRAMS=/usr/local/lib/intersyntactic/programs \
