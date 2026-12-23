@@ -3,6 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
+    show SavesBodyToFile;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
     show NumberedSuit, OneUser, ProgramDriverUser;
 
@@ -21,7 +23,7 @@ final class SuitFiles {
   SuitFiles({
     required this.fetched,
     required this.built,
-    this.mostFetchedBytes = defaultMostFetchedBytes,
+    this.mostFetchedBytes = SavesBodyToFile.largestCap,
     this.setMode = setModeWithChmod,
   });
 
@@ -44,10 +46,9 @@ final class SuitFiles {
   final Directory built;
 
   /// The largest fetched file read: its bytes are held in memory, then on
-  /// the program's stdin.
+  /// the program's stdin. By default the most the web driver may save, so a
+  /// larger file is one it never wrote.
   final int mostFetchedBytes;
-
-  static const defaultMostFetchedBytes = 32 << 20;
 
   /// How a saved file is given its mode.
   final SetsFileMode setMode;

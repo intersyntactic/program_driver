@@ -13,6 +13,7 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
+  is_web_request_vocabulary: ^0.14.0
   checked_json: ^0.7.6
   is_driver_unit_take_loop: ^0.9.0
   is_content_id: ^0.2.1
@@ -35,3 +36,18 @@ dev_dependencies:
   is_relative_path_vocabulary: ^0.2.2
   lints: ^6.1.0
   test: ^1.25.0
+
+# Draft only: both are unpublished branches for r4.1. Removed before release.
+dependency_overrides:
+  is_executor:
+    git:
+      url: https://github.com/intersyntactic/executor
+      ref: feat/byte-stdin-stdout
+  is_program_request_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/program_request_vocabulary
+      ref: feat/fetched-and-built-files
+  is_web_request_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/web_request_vocabulary
+      ref: feat/request-body-text-or-built-file

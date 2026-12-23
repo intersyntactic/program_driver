@@ -212,11 +212,12 @@ packages:
   is_executor:
     dependency: "direct main"
     description:
-      name: is_executor
-      sha256: "34829fc73bc1363401b69c09a5fec3615ff15e45e1d5edab171e62ae91b59923"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.4"
+      path: "."
+      ref: "feat/byte-stdin-stdout"
+      resolved-ref: "41194ecf1c924a8d38163517e74d3aec43791ca4"
+      url: "https://github.com/intersyntactic/executor"
+    source: git
+    version: "0.7.0"
   is_file_request_vocabulary:
     dependency: transitive
     description:
@@ -300,11 +301,12 @@ packages:
   is_program_request_vocabulary:
     dependency: "direct main"
     description:
-      name: is_program_request_vocabulary
-      sha256: "164d091ed9d4434d80904dd7b78c3ee5c881d5d0c7390fe84333576c770f9f18"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.7.1"
+      path: "."
+      ref: "feat/fetched-and-built-files"
+      resolved-ref: "9436deaeca5041a9c0db7b0a1d06128bf97b8aea"
+      url: "https://github.com/intersyntactic/program_request_vocabulary"
+    source: git
+    version: "0.8.0"
   is_relative_path_vocabulary:
     dependency: "direct dev"
     description:
@@ -357,18 +359,19 @@ packages:
     dependency: transitive
     description:
       name: is_web_address_vocabulary
-      sha256: "33a39162ed0973b2c44b7bedca3c84c1c5b7df0d029e30ecca063bd87d564f09"
+      sha256: db3397ed040106e9ad55706ec416778924fc2315a233d5f0fa5966f37d17ad25
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.2"
+    version: "0.4.5"
   is_web_request_vocabulary:
-    dependency: transitive
+    dependency: "direct main"
     description:
-      name: is_web_request_vocabulary
-      sha256: "84255337c3641a8f1af5f21e1bf08fc2d3cba2a6dfebea9335011030e7623a0b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.13.0"
+      path: "."
+      ref: "feat/request-body-text-or-built-file"
+      resolved-ref: ca020178828de935dee833ccfc52aaf24f237db1
+      url: "https://github.com/intersyntactic/web_request_vocabulary"
+    source: git
+    version: "0.14.0"
   lints:
     dependency: "direct dev"
     description:
