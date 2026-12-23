@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
-    show ProgramDriverUser;
+    show NumberedSuit, OneUser, ProgramDriverUser;
 
 import 'system_program.dart';
 
@@ -27,14 +27,18 @@ final class SuitFiles {
 
   /// The folders of [user]'s suit, named from the user alone:
   /// `/run/is-<agency>-fetched/<suit>/` and `/run/is-<agency>-built/<suit>/`.
-  factory SuitFiles.of(ProgramDriverUser user) {
-    final agency = user.agency.name;
-    final suit = user.suit.name;
-    return SuitFiles(
-      fetched: Directory('/run/is-$agency-fetched/$suit'),
-      built: Directory('/run/is-$agency-built/$suit'),
-    );
-  }
+  ///
+  /// Null for root on a one-user box: its folders are never emptied between
+  /// trajectories, so one trajectory could read or send another's files. A
+  /// driver with no folders starts no run that reads a fetched file or
+  /// writes a built one.
+  static SuitFiles? of(ProgramDriverUser user) => switch (user.suit) {
+    NumberedSuit(:final name) => SuitFiles(
+      fetched: Directory('/run/is-${user.agency.name}-fetched/$name'),
+      built: Directory('/run/is-${user.agency.name}-built/$name'),
+    ),
+    OneUser() => null,
+  };
 
   final Directory fetched;
   final Directory built;

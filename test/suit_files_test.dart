@@ -30,9 +30,14 @@ void main() {
   group('the folders', () {
     test('are named from the driver user alone', () {
       final user = ProgramDriverUser.parse('hart-program-driver-suit-3')!;
-      final named = SuitFiles.of(user);
+      final named = SuitFiles.of(user)!;
       expect(named.fetched.path, '/run/is-hart-fetched/hart-suit-3');
       expect(named.built.path, '/run/is-hart-built/hart-suit-3');
+    });
+
+    test('are none for root, whose folders outlive its trajectories', () {
+      final root = ProgramDriverUser.parse('hart-program-driver-root')!;
+      expect(SuitFiles.of(root), isNull);
     });
   });
 
