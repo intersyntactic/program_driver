@@ -40,6 +40,9 @@ dev_dependencies:
 # Draft only: both are unpublished branches for r4.1. Removed before release.
 dependency_overrides:
   # Until is_flight_director_entries 0.5.0 allows these published versions.
-  is_program_request_vocabulary: 0.8.0
+  is_program_request_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/program_request_vocabulary
+      ref: a3990fc
   is_web_request_vocabulary: 0.14.0
   is_flight_rules: 0.33.0

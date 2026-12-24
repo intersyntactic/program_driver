@@ -56,7 +56,11 @@ Future<RunResult> resultOfBuiltFileRun(
   if (end case RoutedExited(exitCode: 0, :final stdout)) {
     if (stdout.length <= route.mostBytes) {
       final file = await saveBuilt(stdout);
-      return BuiltFileSaved(file, byteCount: stdout.length);
+      return BuiltFileSaved(
+        file,
+        byteCount: stdout.length,
+        contentType: route.contentType,
+      );
     }
     journal(
       'built file withheld: ${stdout.length} bytes, over ${route.mostBytes}',

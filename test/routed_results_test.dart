@@ -19,7 +19,10 @@ void main() {
   ).toProgramLine();
   Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));
 
-  final builtRoute = StdoutToBuiltFile.upTo(16)!;
+  final docx = MediaType.parse(
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  )!;
+  final builtRoute = StdoutToBuiltFile.upTo(16, docx)!;
   final windowRoute = StdoutToTextWindow.upTo(10)!;
   late List<String> journal;
   late List<Uint8List> saved;
@@ -51,7 +54,12 @@ void main() {
         r,
         isA<BuiltFileSaved>()
             .having((s) => s.file, 'file', ObjectId.of(out))
-            .having((s) => s.byteCount, 'byteCount', 5),
+            .having((s) => s.byteCount, 'byteCount', 5)
+            .having(
+              (s) => s.contentType,
+              'contentType',
+              builtRoute.contentType,
+            ),
       );
       expect(saved.single, out);
     });
