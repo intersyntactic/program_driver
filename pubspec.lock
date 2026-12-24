@@ -300,11 +300,10 @@ packages:
   is_program_request_vocabulary:
     dependency: "direct main"
     description:
-      path: "."
-      ref: a3990fc
-      resolved-ref: a3990fc09a0212bb706613b3f11dbb5597e1257b
-      url: "https://github.com/intersyntactic/program_request_vocabulary"
-    source: git
+      name: is_program_request_vocabulary
+      sha256: "673d8cc5400d25559f854f8a00567f0ae1a3826861d472573a85128d00d8c87e"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.8.1"
   is_relative_path_vocabulary:
     dependency: "direct dev"

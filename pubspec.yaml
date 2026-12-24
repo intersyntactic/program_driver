@@ -25,7 +25,7 @@ dependencies:
   is_node_vocabulary: ^0.1.0
   is_outcome_vocabulary: ^0.5.0
   is_trajectory_os_user_vocabulary: ^0.4.0
-  is_program_request_vocabulary: ^0.8.0
+  is_program_request_vocabulary: ^0.8.1
   is_unix_socket_user_check: ^0.5.0
 
 dev_dependencies:
@@ -40,9 +40,6 @@ dev_dependencies:
 # Draft only: both are unpublished branches for r4.1. Removed before release.
 dependency_overrides:
   # Until is_flight_director_entries 0.5.0 allows these published versions.
-  is_program_request_vocabulary:
-    git:
-      url: https://github.com/intersyntactic/program_request_vocabulary
-      ref: a3990fc
+  is_program_request_vocabulary: 0.8.1
   is_web_request_vocabulary: 0.14.0
   is_flight_rules: 0.33.0
