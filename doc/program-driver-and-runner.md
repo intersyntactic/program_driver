@@ -174,6 +174,23 @@ alone and never reads the proposal.
 An unknown `done` is written with no `done` key (is_outcome_vocabulary
 0.3.0).
 
+**Routed runs** (0.11.0). The allow also names where stdin comes from and
+where stdout goes. The driver, not the suit, holds the two folders, so the
+program only ever sees bytes:
+
+| route | what the driver does | outcome on exit 0 |
+|---|---|---|
+| stdin from a fetched file | reads `/run/is-<agency>-fetched/<suit>/<sha256>` (a plain file, at most 16 MiB, every byte hashed against the name), sends the bytes to the runner on the request | (stdin only) |
+| stdout to a built file | runner returns the raw ending; driver saves stdout as `/run/is-<agency>-built/<suit>/<sha256>`, 0440, temp file then rename | `BuiltFileSaved(sha256, size, content type)` |
+| stdout to a text window | runner returns the raw ending; driver reads one window line within the route's cap | `TextWindowRead` |
+
+A fetched file that fails a check ends `NothingRan` before the runner is
+asked. Any other ending of a routed run withholds what it printed: a
+refusal line on stderr becomes `ProgramRefused`, anything else keeps its
+exit or kill with no output, and the raw stderr goes to the journal. Root
+has no folders, so its routed runs end `NothingRan`. The allow's time
+limit applies, held to the runner's own timeout.
+
 The program is still checked where it is today. The runner refuses a name
 that isn't in its programs folder, and a folder outside `/home/<agency>-suit-N`.
 
@@ -181,7 +198,8 @@ that isn't in its programs folder, and a folder outside `/home/<agency>-suit-N`.
 user left behind from an earlier life gets a `StoppedPartway` with what
 was done unknown, and is never run again, and its program is then sealed (§2's seals).
 
-**Live output.** The runner still streams `Reported` pieces to the driver.
+**Live output.** For a run whose stdout goes to the outcome, the runner
+still streams `Reported` pieces to the driver; a routed run streams none.
 For now the driver drops them, and the outcome carries the full output up
 to the byte limit. Whether pieces reach anyone live is Nick's open call
 ("live progress" in the build-time folds). If he wants them, they need a

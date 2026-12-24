@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.11.0
+
+For r4.1: Word documents as files.
+
+- **Breaking:** on is_program_request_vocabulary ^0.8.1, is_executor
+  ^0.7.0, is_flight_director_entries ^0.5.0, is_driver_unit_take_loop
+  ^0.9.1 and is_web_request_vocabulary ^0.14.0 (is_flight_rules ^0.33.1 for
+  tests). It reads allows as is_flight_director_entries 0.5.0 writes them,
+  with a stdout route and a time limit, so it deploys with a flight director
+  on 0.5.0.
+- Each run is routed by its allow. Stdin is none, text, or a fetched file;
+  stdout goes to the outcome, to a built file of a stated content type, or
+  to a text window.
+- **A fetched file** is read by the driver alone, from
+  `/run/is-<agency>-fetched/<suit>/<sha256>`, never by the suit. It must be a
+  plain file (not a link), at most the web driver's largest save (16 MiB),
+  and all its bytes must hash to its name; otherwise the run ends
+  `NothingRan` and the program never starts. The bytes reach the program on
+  stdin.
+- **A built file:** on exit 0 within the route's cap, stdout is saved as
+  `/run/is-<agency>-built/<suit>/<sha256>`, mode 0440, through a temporary
+  file that is flushed and renamed, and the outcome is `BuiltFileSaved`
+  with its hash, size and content type. Printing past the cap kills the
+  program.
+- **A text window:** on exit 0, stdout must be exactly one window line of
+  at most the route's characters; the outcome is `TextWindowRead`.
+- A routed run's other endings withhold what it printed: a non-zero exit
+  whose stderr is one refusal line is `ProgramRefused`, and anything else
+  keeps its exit or kill with no output. The raw stderr goes to the
+  driver's journal, never to the logbook. A routed run reports nothing
+  live.
+- On a one-user box, root has no fetched or built folders, so such runs end
+  `NothingRan`.
+- The allow's time limit applies, held to the runner's own timeout.
+- **Breaking, runner wire:** a request carries fetched bytes, its route and
+  its time limit, and a routed run's answer is its raw ending. The driver
+  and runner in one install are the same version, as before.
+
+
 ## 0.10.0
 
 For r4.

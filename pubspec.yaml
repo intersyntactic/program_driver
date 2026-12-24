@@ -3,7 +3,7 @@ description: >-
   intersyntactic's program driver: runs the programs the flight director
   has allowed, as the suit assigned to the programs started for their
   trajectory, in that suit's home.
-version: 0.10.0
+version: 0.11.0
 repository: https://github.com/intersyntactic/program_driver
 
 executables:
