@@ -79,6 +79,8 @@ void main() {
   }) => runner.runFile(
     shFile(),
     Args.parse(['-c', script])!,
+    route: const StdoutToOutcome(),
+    timeLimit: null,
     report: report ?? (_) {},
   );
 
@@ -86,13 +88,13 @@ void main() {
     await startRunner();
     final printed = <Printed>[];
     final out = await run(
-      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      ProgramRunnerSocket(socket, confirmRunner: accepted, files: null),
       'echo hi; touch ran',
       report: printed.add,
     );
     final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 0);
-    expect(exited.stdout, 'hi\n');
+    expect(exited.output!.stdout, 'hi\n');
     expect([for (final p in printed) p.text], ['hi\n']);
     expect(File('${root.path}/ran').existsSync(), isTrue);
   });
@@ -103,6 +105,7 @@ void main() {
       ProgramRunnerSocket(
         socket,
         confirmRunner: (_) async => 'its pid is not MainPID',
+        files: null,
       ),
       'touch ran',
     );
@@ -121,6 +124,7 @@ void main() {
         socket,
         confirmRunner: (_) async =>
             throw const FileSystemException('fdinfo unreadable'),
+        files: null,
       ),
       'touch ran',
     );
@@ -131,7 +135,7 @@ void main() {
 
   test('says nothing ran when there is no runner to reach', () async {
     final out = await run(
-      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      ProgramRunnerSocket(socket, confirmRunner: accepted, files: null),
       'true',
     );
     expect(out, isA<NothingRan>());
@@ -142,7 +146,7 @@ void main() {
       jsonEncode(const Reported(Printed(Channel.stdout, 'half')).toJson()),
     ]);
     final out = await run(
-      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      ProgramRunnerSocket(socket, confirmRunner: accepted, files: null),
       'true',
     );
     expect(out, isA<StoppedPartway<RunResult>>());
@@ -155,7 +159,7 @@ void main() {
     const token = 'zqxjNotAnOutcome';
     await startFakeRunner(['{"kind":"finished","outcome":{"kind":"$token"}}']);
     final out = await run(
-      ProgramRunnerSocket(socket, confirmRunner: accepted),
+      ProgramRunnerSocket(socket, confirmRunner: accepted, files: null),
       'true',
     );
     final why = (out as StoppedPartway<RunResult>).why;
@@ -168,6 +172,7 @@ void main() {
     final installed = await ProgramRunnerSocket(
       socket,
       confirmRunner: accepted,
+      files: null,
     ).installed();
     expect(installed.folder, programsFolder);
     expect(installed.programs, {sh});
@@ -179,6 +184,7 @@ void main() {
       ProgramRunnerSocket(
         socket,
         confirmRunner: (_) async => 'not MainPID',
+        files: null,
       ).installed(),
       throwsA(isA<InstalledProgramsUnknown>()),
     );
