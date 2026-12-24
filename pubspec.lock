@@ -165,10 +165,10 @@ packages:
     dependency: "direct dev"
     description:
       name: is_action_vocabulary
-      sha256: e29c9584a7186c40df345a5a1f4b0e712613e6e3d01f3013bb1fde2b0c18d6b0
+      sha256: "77aa82330514d348a4087d6697edb21355370f1fa264c52da36428c523207ac2"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.1"
   is_agent_loop_entries:
     dependency: "direct dev"
     description:
@@ -189,18 +189,18 @@ packages:
     dependency: transitive
     description:
       name: is_conversation_vocabulary
-      sha256: "872c64dd4697053e7616587a2690e7909dd4740fad73da9b0c93bc8eb0285d92"
+      sha256: f441e1b4a28fcd2c8cc8b6920c15349b9f457a7049ef669475f7a69651b093c0
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0"
+    version: "0.14.1"
   is_driver_unit_take_loop:
     dependency: "direct main"
     description:
       name: is_driver_unit_take_loop
-      sha256: "2929e0417e74459647709752a53d32c8101edf6e5f9b17e6d5a4122f8fafad07"
+      sha256: "64594673ea6e2e374a5bce8365e85c1b0ebc42cc5914375061f74d0b5cc436e7"
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.9.1"
   is_driver_version_check:
     dependency: "direct main"
     description:
@@ -237,10 +237,10 @@ packages:
     dependency: "direct dev"
     description:
       name: is_flight_rules
-      sha256: ecdb3eb46d1bb639f5fe9d6a2d51792e80e0012eae593bff84b7dcc0cd5c02bf
+      sha256: "1d66d6ae3303f5f0ba97f3666ff2b45150dbfc34a7c65ae0bc2842c2b6328817"
       url: "https://pub.dev"
     source: hosted
-    version: "0.32.0"
+    version: "0.33.0"
   is_logbook:
     dependency: "direct dev"
     description:
@@ -317,10 +317,10 @@ packages:
     dependency: transitive
     description:
       name: is_tool_definition_vocabulary
-      sha256: "34d04fe9a9ea77d45b5ac5a680917f9e5eeae35560649e03cff0491289967146"
+      sha256: "64ed1ed8b55415147ae2430fbf22c72e74527bc11002e214a4af9f5e9adbf552"
       url: "https://pub.dev"
     source: hosted
-    version: "0.13.1"
+    version: "0.13.2"
   is_tool_expression_vocabulary:
     dependency: transitive
     description:
