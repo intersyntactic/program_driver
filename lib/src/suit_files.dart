@@ -65,20 +65,26 @@ final class SuitFiles {
     }
     final Uint8List bytes;
     try {
-      final size = await file.length();
-      if (size > mostFetchedBytes) {
-        return FetchedRefused(
-          'fetched file ${id.hex} is $size bytes, over $mostFetchedBytes',
-        );
+      // One byte past the cap at most, so a name swapped for a link to an
+      // endless device after the check above still reads a bounded amount.
+      final open = await file.open();
+      try {
+        final read = BytesBuilder(copy: false);
+        while (read.length <= mostFetchedBytes) {
+          final piece = await open.read(mostFetchedBytes + 1 - read.length);
+          if (piece.isEmpty) break;
+          read.add(piece);
+        }
+        bytes = read.takeBytes();
+      } finally {
+        await open.close();
       }
-      bytes = await file.readAsBytes();
     } on FileSystemException catch (e) {
       return FetchedRefused('fetched file ${id.hex}: ${e.message}');
     }
-    // Read again after the size check, so the cap holds for what was read.
     if (bytes.length > mostFetchedBytes) {
       return FetchedRefused(
-        'fetched file ${id.hex} grew past $mostFetchedBytes',
+        'fetched file ${id.hex} is over $mostFetchedBytes bytes',
       );
     }
     if (ObjectId.of(bytes) != id) {

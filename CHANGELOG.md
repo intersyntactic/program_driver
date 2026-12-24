@@ -17,13 +17,15 @@ For r4.1: Word documents as files.
   `/run/is-<agency>-fetched/<suit>/<sha256>`, never by the suit. It must be a
   plain file (not a link), at most the web driver's largest save (16 MiB),
   and all its bytes must hash to its name; otherwise the run ends
-  `NothingRan` and the program never starts. The bytes reach the program on
-  stdin.
+  `NothingRan` and the program never starts. It is read once, at most one
+  byte past the cap. The bytes reach the program on stdin.
 - **A built file:** on exit 0 within the route's cap, stdout is saved as
   `/run/is-<agency>-built/<suit>/<sha256>`, mode 0440, through a temporary
   file that is flushed and renamed, and the outcome is `BuiltFileSaved`
-  with its hash, size and content type. Printing past the cap kills the
-  program.
+  with its hash, size and content type. Past the cap, nothing is saved.
+  The cap is not the program's output limit: stderr keeps the runner's,
+  and stdout may go past the runner's up to 16 MiB, the most the web
+  driver sends.
 - **A text window:** on exit 0, stdout must be exactly one window line of
   at most the route's characters; the outcome is `TextWindowRead`.
 - A routed run's other endings withhold what it printed: a non-zero exit
@@ -33,6 +35,8 @@ For r4.1: Word documents as files.
   live.
 - On a one-user box, root has no fetched or built folders, so such runs end
   `NothingRan`.
+- A runner that refuses a routed request before starting it (unreadable,
+  or too large) is recorded as `NothingRan`, not stopped partway.
 - The allow's time limit applies, held to the runner's own timeout.
 - **Breaking, runner wire:** a request carries fetched bytes, its route and
   its time limit, and a routed run's answer is its raw ending. The driver

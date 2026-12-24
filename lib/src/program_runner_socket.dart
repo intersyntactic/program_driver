@@ -98,6 +98,11 @@ final class ProgramRunnerSocket implements RunsAllowedFiles {
           case Finished(:final outcome):
             return switch (route) {
               StdoutToOutcome() => outcome,
+              // The runner refuses a request it can't read, or one too
+              // large, this way whatever its route; nothing was printed.
+              StdoutToBuiltFile() || StdoutToTextWindow()
+                  when outcome is NothingRan =>
+                NothingRan(outcome.why),
               StdoutToBuiltFile() ||
               StdoutToTextWindow() => const StoppedPartway(
                 why: 'program runner: answered a routed run as an outcome',

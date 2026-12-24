@@ -334,17 +334,66 @@ void main() {
       },
     );
 
-    test('a built file past its cap is killed, and nothing is saved', () async {
+    test(
+      'a built file past its cap is withheld, and nothing is saved',
+      () async {
+        await startRunner();
+        final out = await runRouted(
+          'head -c 100 /dev/zero',
+          route: StdoutToBuiltFile.upTo(10, docx)!,
+        );
+        final exited = (out as Ran<RunResult>).output as Exited;
+        expect(exited.output, isNull);
+        expect(journal.join('\n'), contains('100 bytes, over 10'));
+        expect(files.built.listSync(), isEmpty);
+      },
+    );
+
+    test('stderr past a small built-file cap still saves the file', () async {
       await startRunner();
       final out = await runRouted(
-        'head -c 100 /dev/zero',
+        'head -c 500 /dev/zero >&2; printf docx',
         route: StdoutToBuiltFile.upTo(10, docx)!,
       );
-      final killed = (out as Ran<RunResult>).output as Killed;
-      expect(killed.why, contains('more than 10 bytes'));
-      expect(killed.output, isNull);
-      expect(files.built.listSync(), isEmpty);
+      final saved = (out as Ran<RunResult>).output as BuiltFileSaved;
+      expect(saved.byteCount, 4);
     });
+
+    test('a built file past the runner\'s own output cap is saved', () async {
+      final runner = await ProgramDriver.start(
+        root: root,
+        programs: InstalledPrograms.read(
+          Directory('${dir.path}/programs'),
+          driverUser: me.number,
+          stat: (_) => (owner: 0, mode: 493),
+        ),
+        caller: me,
+        socket: socket,
+        timeout: const Duration(seconds: 30),
+        maxOutputBytes: 10,
+      );
+      addTearDown(runner.close);
+      final out = await runRouted(
+        'head -c 100 /dev/zero',
+        route: StdoutToBuiltFile.upTo(1000, docx)!,
+      );
+      final saved = (out as Ran<RunResult>).output as BuiltFileSaved;
+      expect(saved.byteCount, 100);
+    });
+
+    test(
+      'a runner refusing a routed run as a plain outcome is NothingRan',
+      () async {
+        await startFakeRunner([
+          jsonEncode(const Finished(NothingRan('not a start: bad')).toJson()),
+        ]);
+        final out = await runRouted(
+          'touch ran',
+          route: StdoutToBuiltFile.upTo(1000, docx)!,
+        );
+        expect((out as NothingRan).why, 'not a start: bad');
+      },
+    );
 
     test('the allow\'s time limit stops a run', () async {
       await startRunner();

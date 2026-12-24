@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
@@ -10,7 +11,7 @@ import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show SavesBodyToFile;
+    show SavesBodyToFile, SendsBuiltFile;
 
 import 'installed_programs.dart';
 import 'routed_results.dart';
@@ -397,8 +398,10 @@ final class ProgramDriver {
 
   /// Runs [request], whose stdout goes to a built file or a text window:
   /// reports nothing as it runs, on either stream, and ends with what it
-  /// printed as raw bytes, for the driver to shape by the route. A built
-  /// file's cap is the program's output cap, so it is killed past it.
+  /// printed as raw bytes, for the driver to shape by the route. The
+  /// executor caps stdout and stderr with one number, so a built file's cap
+  /// only raises it, as far as the largest file the web driver sends; the
+  /// driver withholds a built file past its own cap.
   Future<Outcome<RoutedEnd>> _runRouted(RunFileRequest request) async {
     if (_whyNotStart(request.file) case final why?) return NothingRan(why);
     final timeout = _timeoutFor(request.timeLimit);
@@ -411,11 +414,11 @@ final class ProgramDriver {
       timeout: timeout,
       quiet: quiet,
       maxOutputBytes: switch (request.route) {
-        StdoutToBuiltFile(:final mostBytes) when mostBytes < maxOutputBytes =>
-          mostBytes,
-        StdoutToBuiltFile() ||
-        StdoutToTextWindow() ||
-        StdoutToOutcome() => maxOutputBytes,
+        StdoutToBuiltFile(:final mostBytes) => max(
+          maxOutputBytes,
+          min(mostBytes, SendsBuiltFile.largestCap),
+        ),
+        StdoutToTextWindow() || StdoutToOutcome() => maxOutputBytes,
       },
     );
     _track(running);
