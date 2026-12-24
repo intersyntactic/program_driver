@@ -70,6 +70,27 @@ ran and may already have done something.
 The list says what the airlock may ask for; it confines nothing. The suit
 is the wall: a listed `sh`, `dart` or `git` can do anything the suit can.
 
+## Files in and out
+
+An allow can route a run through files, so a program like `docx_to_text`
+or `markdown_to_docx` handles a Word document without ever learning a path
+or a hash. Bytes go in on stdin and come out on stdout; the program driver,
+whose user never runs agent code, holds the folders:
+
+- **In:** a fetched file is read from `/run/is-<agency>-fetched/<suit>/<sha256>`,
+  where the web driver left it. It must be a plain file of at most 16 MiB
+  whose bytes hash to its name, or the program never starts.
+- **Out to a file:** on exit 0, stdout is saved as
+  `/run/is-<agency>-built/<suit>/<sha256>`, mode 0440, for the web driver to
+  send, and the outcome names its hash, size and content type.
+- **Out to a window:** on exit 0, stdout must be one text window line, which
+  becomes the outcome.
+
+Every other ending keeps nothing a routed program printed: a refusal line
+on stderr becomes `ProgramRefused`, and the raw stderr goes to the
+driver's journal, never to the logbook. Root on a one-user box has no such
+folders, so these runs end `NothingRan` there.
+
 ## Install
 
 With the Dart SDK:

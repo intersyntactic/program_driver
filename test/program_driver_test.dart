@@ -4,7 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
-import 'package:is_executor/is_executor.dart' show ExecStart;
+import 'package:is_executor/is_executor.dart'
+    show CommandInput, ExecStart, StdoutAs;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
@@ -91,7 +92,17 @@ void main() {
     );
     try {
       s.add(
-        utf8.encode(jsonEncode(RunFileRequest(fileOf(program), args).toJson())),
+        utf8.encode(
+          jsonEncode(
+            RunFileRequest.of(
+              fileOf(program),
+              args,
+              fetched: null,
+              route: const StdoutToOutcome(),
+              timeLimit: null,
+            )!.toJson(),
+          ),
+        ),
       );
       await s.close();
       await for (final line
@@ -104,6 +115,8 @@ void main() {
             report(printed);
           case Finished(:final outcome):
             return outcome;
+          case FinishedRouted():
+            fail('a run to the outcome answered as routed');
         }
       }
     } on SocketException {
@@ -120,15 +133,15 @@ void main() {
       sh,
       Args.parse(
         ['-c', r'basename "$PWD"; cat >&2; exit 3'],
-        stdin: 'in',
+        stdin: TextStdin.parse('in')!,
         inFolder: RelativePath('trees/a'),
       )!,
       report: reported.add,
     );
     final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 3);
-    expect(exited.stdout, 'a\n');
-    expect(exited.stderr, 'in');
+    expect(exited.output!.stdout, 'a\n');
+    expect(exited.output!.stderr, 'in');
     expect([
       for (final p in reported) (p.channel, p.text),
     ], unorderedEquals([(Channel.stdout, 'a\n'), (Channel.stderr, 'in')]));
@@ -143,6 +156,7 @@ void main() {
           'file': fileOf(sh).toJson(),
           'args': Args.parse(['-c', 'echo x'])!.toJson(),
         },
+        'route': const StdoutToOutcome().toJson(),
       }),
     );
     expect(
@@ -182,7 +196,7 @@ void main() {
     );
     final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'ended by signal 9');
-    expect(killed.stdout, 'before\n');
+    expect(killed.output!.stdout, 'before\n');
   });
 
   test('refuses what is not a start', () async {
@@ -268,7 +282,13 @@ void main() {
     s.add(
       utf8.encode(
         jsonEncode(
-          RunFileRequest(fileOf(sh), Args.parse(['-c', 'touch ran'])!).toJson(),
+          RunFileRequest.of(
+            fileOf(sh),
+            Args.parse(['-c', 'touch ran'])!,
+            fetched: null,
+            route: const StdoutToOutcome(),
+            timeLimit: null,
+          )!.toJson(),
         ),
       ),
     );
@@ -318,6 +338,7 @@ void main() {
               'file': file,
               'args': Args.parse(['-c', 'touch ran'])!.toJson(),
             },
+            'route': const StdoutToOutcome().toJson(),
           }),
         );
         final finished =
@@ -371,7 +392,7 @@ void main() {
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
     final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'printed more than 10 bytes on stdout');
-    expect(killed.stdout, '0123456789');
+    expect(killed.output!.stdout, '0123456789');
     expect(printed(reported, Channel.stdout), '0123456789');
     expect(File('${root.path}/survived').existsSync(), isFalse);
   });
@@ -381,7 +402,7 @@ void main() {
     final (out, _) = await runSh('printf 0123456789');
     final exited = (out as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 0);
-    expect(exited.stdout, '0123456789');
+    expect(exited.output!.stdout, '0123456789');
   });
 
   test('cuts what it keeps where a character ends', () async {
@@ -389,7 +410,7 @@ void main() {
     await start(maxOutputBytes: 4);
     final (out, reported) = await runSh('printf aéé');
     final killed = (out as Ran<RunResult>).output as Killed;
-    expect(killed.stdout, 'aé');
+    expect(killed.output!.stdout, 'aé');
     expect(printed(reported, Channel.stdout), 'aé');
   });
 
@@ -401,12 +422,15 @@ void main() {
       r"printf 'a\357\267\220b'; printf 'c\357\267\220d' >&2",
     );
     final exited = (out as Ran<RunResult>).output as Exited;
-    expect(exited.stdout, 'a�b');
-    expect(exited.stderr, 'c�d');
+    expect(exited.output!.stdout, 'a�b');
+    expect(exited.output!.stderr, 'c�d');
     expect(printed(reported, Channel.stdout), 'a�b');
     expect(printed(reported, Channel.stderr), 'c�d');
     final (again, _) = await runSh('echo still here');
-    expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');
+    expect(
+      ((again as Ran<RunResult>).output as Exited).output!.stdout,
+      'still here\n',
+    );
   });
 
   test('a run whose result fails with an Exception ends only its own '
@@ -414,18 +438,22 @@ void main() {
     var first = true;
     await start(
       startProgram:
-          (
-            path,
-            args, {
-            required root,
-            required timeout,
-            required quiet,
-            required maxOutputBytes,
+          <O extends Object>(
+            String path,
+            Args args, {
+            required CommandInput input,
+            required StdoutAs<O> stdoutAs,
+            required Directory root,
+            required Duration timeout,
+            required Duration? quiet,
+            required int maxOutputBytes,
           }) {
             if (!first) {
-              return startWithTheExecutor(
+              return startWithTheExecutor<O>(
                 path,
                 args,
+                input: input,
+                stdoutAs: stdoutAs,
                 root: root,
                 timeout: timeout,
                 quiet: quiet,
@@ -434,9 +462,9 @@ void main() {
             }
             first = false;
             return (
-              stdout: const Stream<String>.empty(),
+              stdout: Stream<O>.empty(),
               stderr: const Stream<String>.empty(),
-              result: Future<ExecStart>.error(
+              result: Future<ExecStart<O>>.error(
                 const FileSystemException('the run was lost'),
               ),
               kill: () async {},
@@ -450,7 +478,10 @@ void main() {
     );
     expect(lost, isNull);
     final (again, _) = await runSh('echo still here');
-    expect(((again as Ran<RunResult>).output as Exited).stdout, 'still here\n');
+    expect(
+      ((again as Ran<RunResult>).output as Exited).output!.stdout,
+      'still here\n',
+    );
   });
 
   test('holds stderr to the same limit', () async {
@@ -458,7 +489,7 @@ void main() {
     final (out, reported) = await runSh('printf 0123456789abcdef >&2');
     final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, 'printed more than 10 bytes on stderr');
-    expect(killed.stderr, '0123456789');
+    expect(killed.output!.stderr, '0123456789');
     expect(printed(reported, Channel.stderr), '0123456789');
   });
 

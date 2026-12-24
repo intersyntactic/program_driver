@@ -44,6 +44,8 @@ final testProgramsFolder = ProgramsFolder.parse('/opt/programs')!;
   DenialReason? refused,
   ObjectId? previous,
   ProgramsFolder? programsIn,
+  StdoutRoute stdout = const StdoutToOutcome(),
+  RunTimeLimit? timeLimit,
 }) {
   final action = RunAction(program, args);
   final proposal = action.proposal(at: ProposedForTheModelCall.at(0));
@@ -56,6 +58,8 @@ final testProgramsFolder = ProgramsFolder.parse('/opt/programs')!;
       program,
       args,
       programsIn: programsIn ?? testProgramsFolder,
+      stdout: stdout,
+      timeLimit: timeLimit,
       by: AllowedByMakeup(admission: EntryId.parse('c1' * 32)!),
       driver: ProgramDriver(ProgramDriverUser.of(suit)),
       validUntil: DateTime.utc(2099),
