@@ -12,8 +12,7 @@ import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
     show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show DriverVersion, DriverVersionExpectedBody, UnitName;
-import 'package:is_logbook/is_logbook.dart';
-import 'package:is_logbook/service.dart';
+import 'package:is_logbook_service/is_logbook_service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show Kind, SenderWritableKind, TakeBody, TakeNonce, UserId;
@@ -98,7 +97,7 @@ void main() {
     );
     addTearDown(runner.close);
     logbook = await LogbookService.start(
-      Logbook.open(Directory('${dir.path}/j')..createSync())!,
+      LogbookService.openRecord(Directory('${dir.path}/j')..createSync())!,
       SenderTable.parse(
         utf8.encode(
           '$myName users-assigned-to-trajectory action-proposed-by-agent-loop '
