@@ -5,7 +5,15 @@ import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_executor/is_executor.dart'
-    show CommandInput, ExecStart, StdoutAs;
+    show
+        CommandInput,
+        ExecResult,
+        ExecStart,
+        ExecStarted,
+        KilledForTimeout,
+        StdoutAs,
+        TerminationUnknown,
+        WhyKilled;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_driver/is_program_driver.dart';
@@ -250,11 +258,59 @@ void main() {
     await driver.close();
     final out = await run;
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
-    expect(
-      ((out as Ran<RunResult>).output as Killed).why,
-      'killed as the program driver stopped',
-    );
+    final stopped = out as StoppedPartway<RunResult>;
+    expect(stopped.why, 'killed as the program runner stopped');
+    expect(stopped.done, isNull);
     expect(File('${root.path}/survived').existsSync(), isFalse);
+  });
+
+  /// Starts nothing: a program that printed `partial`, was killed for
+  /// [whyKilled] if at all, and whose own end nobody saw.
+  StartsProgram endsUnseen({WhyKilled? whyKilled}) =>
+      <O extends Object>(
+        String path,
+        Args args, {
+        required CommandInput input,
+        required StdoutAs<O> stdoutAs,
+        required Directory root,
+        required Duration timeout,
+        required Duration? quiet,
+        required int maxOutputBytes,
+      }) => (
+        stdout: Stream<O>.empty(),
+        stderr: const Stream<String>.empty(),
+        result: Future<ExecStart<O>>.value(
+          ExecStarted(
+            ExecResult(
+              exitCode: -1,
+              stdout: switch ('partial') {
+                final O text => text,
+                _ => fail('only a run to the outcome is started here'),
+              },
+              stderr: '',
+              whyKilled: whyKilled,
+              termination: const TerminationUnknown(),
+            ),
+          ),
+        ),
+        kill: () async {},
+      );
+
+  test('a program whose command parent was lost stopped partway', () async {
+    await start(startProgram: endsUnseen());
+    final out = await runProgram(sh, Args.parse([])!, report: (_) {});
+    final stopped = out as StoppedPartway<RunResult>;
+    expect(stopped.why, contains('command parent was lost'));
+    expect(stopped.done, isNull);
+  });
+
+  test('a program that timed out is Killed and keeps its output, even when '
+      'its end was not seen', () async {
+    await start(startProgram: endsUnseen(whyKilled: const KilledForTimeout()));
+    final out = await runProgram(sh, Args.parse([])!, report: (_) {});
+    final killed = (out as Ran<RunResult>).output as Killed;
+    expect(killed.why, startsWith('timed out after'));
+    expect(killed.output!.stdout, 'partial');
   });
 
   test('kills a program started just before it closes', () async {

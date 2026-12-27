@@ -169,6 +169,7 @@ alone and never reads the proposal.
 | runner unreachable, or fails the check above | `NothingRan(why)` |
 | request sent, `Finished(o)` arrives | `o` |
 | request sent, stream ends without `Finished` | `StoppedPartway`, what was done unknown |
+| the runner stops and kills the program, or the program's command parent is lost | `StoppedPartway`, what was done unknown, on every route |
 | a `perform` that throws | `StoppedPartway`, what was done unknown (is_driver_unit_take_loop's rule) |
 
 An unknown `done` is written with no `done` key (is_outcome_vocabulary

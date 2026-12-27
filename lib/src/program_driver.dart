@@ -389,10 +389,12 @@ final class ProgramDriver {
           stdout: replaceNonInterchangeCharacters(result.stdout),
           stderr: replaceNonInterchangeCharacters(result.stderr),
         );
-        return Ran(switch (_whyKilled(result, timeout)) {
-          final why? => Killed(why, output: output),
-          null => Exited(result.exitCode, output: output),
-        });
+        return _outcomeOf(
+          result,
+          timeout,
+          killed: (why) => Killed(why, output: output),
+          exited: () => Exited(result.exitCode, output: output),
+        );
     }
   }
 
@@ -434,10 +436,13 @@ final class ProgramDriver {
         return NothingRan(replaceNonInterchangeCharacters(why));
       case executor.ExecStarted(:final result):
         final stderr = replaceNonInterchangeCharacters(result.stderr);
-        return Ran(switch (_whyKilled(result, timeout)) {
-          final why? => RoutedKilled(why, stderr: stderr),
-          null => RoutedExited(result.exitCode, result.stdout, stderr: stderr),
-        });
+        return _outcomeOf(
+          result,
+          timeout,
+          killed: (why) => RoutedKilled(why, stderr: stderr),
+          exited: () =>
+              RoutedExited(result.exitCode, result.stdout, stderr: stderr),
+        );
     }
   }
 
@@ -445,24 +450,41 @@ final class ProgramDriver {
   static Printed _printed(Channel channel, String text) =>
       Printed(channel, replaceNonInterchangeCharacters(text));
 
-  /// Why [result]'s program was killed, given its run's [timeout], or null
-  /// when it ended by itself.
-  static String? _whyKilled(
+  /// The outcome of a run that started, given its [timeout].
+  ///
+  /// A program that ended by itself [exited]; one stopped at a limit, or by
+  /// a signal, was [killed], and the outcome keeps what it printed. One the
+  /// runner interrupted, or whose end nobody saw, is [StoppedPartway] with
+  /// what was done unknown, as the driver records a runner that died.
+  static Outcome<O> _outcomeOf<O extends Object>(
     executor.ExecResult<Object> result,
-    Duration timeout,
-  ) => switch (result.whyKilled) {
-    executor.KilledForSilence(:final quiet) =>
-      'printed nothing for ${quiet.inSeconds}s',
-    executor.KilledForTimeout() => 'timed out after ${timeout.inSeconds}s',
-    executor.KilledForOutput(:final channel, :final limit) =>
-      'printed more than $limit bytes on ${_channel(channel).name}',
+    Duration timeout, {
+    required O Function(String why) killed,
+    required O Function() exited,
+  }) => switch (result.whyKilled) {
+    executor.KilledForSilence(:final quiet) => Ran(
+      killed('printed nothing for ${quiet.inSeconds}s'),
+    ),
+    executor.KilledForTimeout() => Ran(
+      killed('timed out after ${timeout.inSeconds}s'),
+    ),
+    executor.KilledForOutput(:final channel, :final limit) => Ran(
+      killed('printed more than $limit bytes on ${_channel(channel).name}'),
+    ),
     // Only close() asks for a kill.
-    executor.KilledOnRequest() => 'killed as the program driver stopped',
+    executor.KilledOnRequest() => const StoppedPartway(
+      why: 'killed as the program runner stopped',
+      done: null,
+    ),
     null => switch (result.termination) {
-      executor.Signalled(:final signal) => 'ended by signal $signal',
-      executor.TerminationUnknown() =>
-        'its command parent was lost, so how it ended is not known',
-      executor.Exited() || null => null,
+      executor.Signalled(:final signal) => Ran(
+        killed('ended by signal $signal'),
+      ),
+      executor.TerminationUnknown() => const StoppedPartway(
+        why: 'its command parent was lost, so how it ended is not known',
+        done: null,
+      ),
+      executor.Exited() || null => Ran(exited()),
     },
   };
 

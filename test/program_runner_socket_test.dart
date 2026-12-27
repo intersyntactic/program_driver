@@ -41,7 +41,7 @@ void main() {
   });
   tearDown(() => dir.delete(recursive: true));
 
-  Future<void> startRunner({
+  Future<ProgramDriver> startRunner({
     Duration timeout = const Duration(seconds: 30),
   }) async {
     final runner = await ProgramDriver.start(
@@ -58,6 +58,7 @@ void main() {
       timeout: timeout,
     );
     addTearDown(runner.close);
+    return runner;
   }
 
   /// A server at [socket] that answers every connection with [lines], then
@@ -394,6 +395,23 @@ void main() {
         expect((out as NothingRan).why, 'not a start: bad');
       },
     );
+
+    test('a routed run the runner stops is stopped partway, and nothing is '
+        'saved', () async {
+      final runner = await startRunner();
+      final run = runRouted(
+        'printf partial; touch started; sleep 30',
+        route: StdoutToBuiltFile.upTo(1000, docx)!,
+      );
+      while (!File('${root.path}/started').existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await runner.close();
+      final stopped = await run as StoppedPartway<RunResult>;
+      expect(stopped.why, 'killed as the program runner stopped');
+      expect(stopped.done, isNull);
+      expect(files.built.listSync(), isEmpty);
+    });
 
     test('the allow\'s time limit stops a run', () async {
       await startRunner();

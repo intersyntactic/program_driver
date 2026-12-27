@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0
+
+For r5.
+
+- **Breaking, outcomes:** a program killed because the runner stopped, or
+  whose command parent was lost so nobody saw how it ended, is now
+  `StoppedPartway` with what was done unknown, not `Ran(Killed)`. The
+  driver already recorded a runner that died that way. What the program
+  had printed is no longer in the outcome, and on a routed run its stderr
+  is not journaled. The reason reads `killed as the program runner
+  stopped`, where it said `program driver`.
+- Unchanged: a program killed at a limit (its time, silence or output), or
+  ended by a signal, is `Ran(Killed)` and keeps what it printed.
+
 ## 0.11.0
 
 For r4.1: Word documents as files.
