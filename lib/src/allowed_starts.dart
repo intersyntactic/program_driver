@@ -149,8 +149,8 @@ final class StartTakeEntries
 /// The program driver's take loop: takes each run the flight director allows
 /// [entries]' driver, has [runner] carry it out, and records the outcome.
 ///
-/// What the program prints while it runs is dropped: the outcome carries
-/// all of it, up to the runner's limit.
+/// What the program prints while it runs is dropped: when it ran to an end,
+/// the outcome carries what its route keeps, up to the runner's limit.
 DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   required StartTakeEntries entries,
   required SubscribesToEntries subscribe,

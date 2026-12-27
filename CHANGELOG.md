@@ -4,6 +4,9 @@
 
 For r5.
 
+- On is_driver_unit_take_loop ^0.11.0 and is_outcome_vocabulary ^0.6.0. The
+  driver's journal now has a line when its logbook subscription ends, and
+  `caught up after <hex>` once it has read its backlog again.
 - **Breaking, outcomes:** a program killed because the runner stopped, or
   whose command parent was lost so nobody saw how it ended, is now
   `StoppedPartway` with what was done unknown, not `Ran(Killed)`. The
