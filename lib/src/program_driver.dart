@@ -457,9 +457,10 @@ final class ProgramDriver {
   /// runner interrupted, or whose end nobody saw, is [StoppedPartway] with
   /// what was done unknown, as the driver records a runner that died.
   ///
-  /// A signal while the runner is stopping is an interruption too: systemd
-  /// may signal the unit's every process at once, so the program can die of
-  /// the stop before [close] kills it.
+  /// A SIGTERM while the runner is stopping is an interruption too: systemd
+  /// may send it to the unit's every process at once, so the program can die
+  /// of the stop before [close] kills it. Any other signal is the program's
+  /// own end, such as a crash.
   Outcome<O> _outcomeOf<O extends Object>(
     executor.ExecResult<Object> result,
     Duration timeout, {
@@ -478,7 +479,9 @@ final class ProgramDriver {
     // Only close() asks for a kill.
     executor.KilledOnRequest() => _interrupted,
     null => switch (result.termination) {
-      executor.Signalled() when _closing => _interrupted,
+      executor.Signalled(:final signal)
+          when _closing && signal == ProcessSignal.sigterm.signalNumber =>
+        _interrupted,
       executor.Signalled(:final signal) => Ran(
         killed('ended by signal $signal'),
       ),

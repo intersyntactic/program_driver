@@ -314,7 +314,20 @@ void main() {
     expect(stopped.done, isNull);
   });
 
-  test('a program that dies of a signal as the runner stops, before the '
+  test('a program that crashes as the runner stops is Killed and keeps its '
+      'output', () async {
+    final driver = await start(
+      startProgram: endsAs(const Signalled(11), untilKilled: true),
+    );
+    final run = runProgram(sh, Args.parse([])!, report: (_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await driver.close();
+    final killed = (await run as Ran<RunResult>).output as Killed;
+    expect(killed.why, 'ended by signal 11');
+    expect(killed.output!.stdout, 'partial');
+  });
+
+  test('a program that dies of SIGTERM as the runner stops, before the '
       'runner kills it, stopped partway', () async {
     final driver = await start(
       startProgram: endsAs(const Signalled(15), untilKilled: true),
