@@ -89,8 +89,8 @@ whose user never runs agent code, holds the folders:
 A run the runner interrupted by stopping is `StoppedPartway`, and keeps
 nothing it printed. Every other ending keeps nothing a routed program
 printed either: a refusal line on stderr becomes `ProgramRefused`, and the
-raw stderr goes to the driver's journal, never to the logbook. Root on a one-user box has no such
-folders, so these runs end `NothingRan` there.
+raw stderr goes to the driver's journal, never to the logbook. Root on a
+one-user box has no such folders, so these runs end `NothingRan` there.
 
 ## Install
 

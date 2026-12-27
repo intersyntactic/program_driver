@@ -456,7 +456,11 @@ final class ProgramDriver {
   /// a signal, was [killed], and the outcome keeps what it printed. One the
   /// runner interrupted, or whose end nobody saw, is [StoppedPartway] with
   /// what was done unknown, as the driver records a runner that died.
-  static Outcome<O> _outcomeOf<O extends Object>(
+  ///
+  /// A signal while the runner is stopping is an interruption too: systemd
+  /// may signal the unit's every process at once, so the program can die of
+  /// the stop before [close] kills it.
+  Outcome<O> _outcomeOf<O extends Object>(
     executor.ExecResult<Object> result,
     Duration timeout, {
     required O Function(String why) killed,
@@ -472,11 +476,9 @@ final class ProgramDriver {
       killed('printed more than $limit bytes on ${_channel(channel).name}'),
     ),
     // Only close() asks for a kill.
-    executor.KilledOnRequest() => const StoppedPartway(
-      why: 'killed as the program runner stopped',
-      done: null,
-    ),
+    executor.KilledOnRequest() => _interrupted,
     null => switch (result.termination) {
+      executor.Signalled() when _closing => _interrupted,
       executor.Signalled(:final signal) => Ran(
         killed('ended by signal $signal'),
       ),
@@ -487,6 +489,11 @@ final class ProgramDriver {
       executor.Exited() || null => Ran(exited()),
     },
   };
+
+  static const _interrupted = StoppedPartway<Never>(
+    why: 'killed as the program runner stopped',
+    done: null,
+  );
 
   static Channel _channel(executor.OutputChannel channel) => switch (channel) {
     executor.OutputChannel.stdout => Channel.stdout,

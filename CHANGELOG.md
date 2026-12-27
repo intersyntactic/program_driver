@@ -7,12 +7,15 @@ For r5.
 - **Breaking, outcomes:** a program killed because the runner stopped, or
   whose command parent was lost so nobody saw how it ended, is now
   `StoppedPartway` with what was done unknown, not `Ran(Killed)`. The
-  driver already recorded a runner that died that way. What the program
-  had printed is no longer in the outcome, and on a routed run its stderr
-  is not journaled. The reason reads `killed as the program runner
-  stopped`, where it said `program driver`.
+  driver already recorded a runner that died that way. A program that dies
+  of a signal while the runner is stopping counts too, since systemd can
+  signal both at once. What the program had printed is no longer in the
+  outcome, and on a routed run its stderr is not journaled. The reason
+  reads `killed as the program runner stopped`, where it said `program
+  driver`.
 - Unchanged: a program killed at a limit (its time, silence or output), or
-  ended by a signal, is `Ran(Killed)` and keeps what it printed.
+  ended by a signal at any other time, is `Ran(Killed)` and keeps what it
+  printed.
 
 ## 0.11.0
 

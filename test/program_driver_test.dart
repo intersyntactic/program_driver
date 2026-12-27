@@ -11,7 +11,9 @@ import 'package:is_executor/is_executor.dart'
         ExecStart,
         ExecStarted,
         KilledForTimeout,
+        Signalled,
         StdoutAs,
+        Termination,
         TerminationUnknown,
         WhyKilled;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
@@ -265,48 +267,87 @@ void main() {
   });
 
   /// Starts nothing: a program that printed `partial`, was killed for
-  /// [whyKilled] if at all, and whose own end nobody saw.
-  StartsProgram endsUnseen({WhyKilled? whyKilled}) =>
-      <O extends Object>(
-        String path,
-        Args args, {
-        required CommandInput input,
-        required StdoutAs<O> stdoutAs,
-        required Directory root,
-        required Duration timeout,
-        required Duration? quiet,
-        required int maxOutputBytes,
-      }) => (
-        stdout: Stream<O>.empty(),
-        stderr: const Stream<String>.empty(),
-        result: Future<ExecStart<O>>.value(
-          ExecStarted(
-            ExecResult(
-              exitCode: -1,
-              stdout: switch ('partial') {
-                final O text => text,
-                _ => fail('only a run to the outcome is started here'),
-              },
-              stderr: '',
-              whyKilled: whyKilled,
-              termination: const TerminationUnknown(),
-            ),
+  /// [whyKilled] if at all, and ended as [termination] says, once
+  /// [untilKilled] is false or the runner kills it.
+  StartsProgram endsAs(
+    Termination termination, {
+    WhyKilled? whyKilled,
+    bool untilKilled = false,
+  }) {
+    final ended = Completer<void>();
+    if (!untilKilled) ended.complete();
+    return <O extends Object>(
+      String path,
+      Args args, {
+      required CommandInput input,
+      required StdoutAs<O> stdoutAs,
+      required Directory root,
+      required Duration timeout,
+      required Duration? quiet,
+      required int maxOutputBytes,
+    }) => (
+      stdout: Stream<O>.empty(),
+      stderr: const Stream<String>.empty(),
+      result: ended.future.then<ExecStart<O>>(
+        (_) => ExecStarted(
+          ExecResult(
+            exitCode: -1,
+            stdout: switch ('partial') {
+              final O text => text,
+              _ => fail('only a run to the outcome is started here'),
+            },
+            stderr: '',
+            whyKilled: whyKilled,
+            termination: termination,
           ),
         ),
-        kill: () async {},
-      );
+      ),
+      kill: () async => ended.complete(),
+    );
+  }
 
   test('a program whose command parent was lost stopped partway', () async {
-    await start(startProgram: endsUnseen());
+    await start(startProgram: endsAs(const TerminationUnknown()));
     final out = await runProgram(sh, Args.parse([])!, report: (_) {});
     final stopped = out as StoppedPartway<RunResult>;
     expect(stopped.why, contains('command parent was lost'));
     expect(stopped.done, isNull);
   });
 
+  test('a program that dies of a signal as the runner stops, before the '
+      'runner kills it, stopped partway', () async {
+    final driver = await start(
+      startProgram: endsAs(const Signalled(15), untilKilled: true),
+    );
+    final run = runProgram(sh, Args.parse([])!, report: (_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await driver.close();
+    expect(
+      await run,
+      isA<StoppedPartway<RunResult>>().having(
+        (s) => s.why,
+        'why',
+        'killed as the program runner stopped',
+      ),
+    );
+  });
+
+  test('a program that dies of a signal by itself is Killed', () async {
+    await start(startProgram: endsAs(const Signalled(11)));
+    final out = await runProgram(sh, Args.parse([])!, report: (_) {});
+    final killed = (out as Ran<RunResult>).output as Killed;
+    expect(killed.why, 'ended by signal 11');
+    expect(killed.output!.stdout, 'partial');
+  });
+
   test('a program that timed out is Killed and keeps its output, even when '
       'its end was not seen', () async {
-    await start(startProgram: endsUnseen(whyKilled: const KilledForTimeout()));
+    await start(
+      startProgram: endsAs(
+        const TerminationUnknown(),
+        whyKilled: const KilledForTimeout(),
+      ),
+    );
     final out = await runProgram(sh, Args.parse([])!, report: (_) {});
     final killed = (out as Ran<RunResult>).output as Killed;
     expect(killed.why, startsWith('timed out after'));
