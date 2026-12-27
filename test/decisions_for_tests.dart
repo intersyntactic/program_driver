@@ -13,7 +13,7 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
     show Agency, NumberedSuit, ProgramDriverUser;
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
     show ProgramDriver;
 import 'package:is_program_driver/src/runner_check.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';

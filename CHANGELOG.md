@@ -4,7 +4,9 @@
 
 For r5.
 
-- On is_driver_unit_take_loop ^0.11.0, is_outcome_vocabulary ^0.6.0,
+- On is_program_request_vocabulary ^0.9.0, is_web_request_vocabulary
+  ^0.15.0, is_driver_vocabulary ^0.1.0 (where the take loop's driver types
+  now live), is_driver_unit_take_loop ^0.11.0, is_outcome_vocabulary ^0.6.0,
   is_logbook_vocabulary ^0.12.0, is_logbook_client ^0.17.0,
   is_unix_socket_user_check ^0.6.0 and is_driver_version_check ^0.11.0
   (and is_logbook_service ^0.18.0, which was is_logbook, for tests). The

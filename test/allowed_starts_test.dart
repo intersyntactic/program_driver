@@ -5,10 +5,9 @@ import 'dart:io';
 import 'package:is_agent_loop_entries/is_agent_loop_entries.dart'
     show ActionProposedByAgentLoop;
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    hide ProgramDriver;
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    as take_loop
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
+    as driver_vocabulary
     show ProgramDriver;
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show DriverVersion, DriverVersionExpectedBody, UnitName;
@@ -120,7 +119,7 @@ void main() {
       await writer.write(
         Kind.driverVersionExpected,
         DriverVersionExpectedBody(
-          take_loop.ProgramDriver(driver1).name,
+          driver_vocabulary.ProgramDriver(driver1).name,
           version,
         ).encode(),
       ),
@@ -245,7 +244,7 @@ void main() {
       final serving = DriverProcessServing.fromEntryBody(served.body);
       expect(serving, isA<ProgramDriverProcessServing>());
       serving as ProgramDriverProcessServing;
-      expect(serving.driver, take_loop.ProgramDriver(driver1).name);
+      expect(serving.driver, driver_vocabulary.ProgramDriver(driver1).name);
       expect(serving.run, run);
       expect(serving.installedPrograms, [sh]);
       expect(serving.programsFolder, programsFolder);

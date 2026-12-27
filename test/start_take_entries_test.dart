@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    show ProgramDriver, UnitRun;
+    show UnitRun;
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
+    show ProgramDriver;
 import 'package:is_flight_rules/is_flight_rules.dart'
     show DenialReason, RefusedByRules;
 import 'package:is_logbook_client/is_logbook_client.dart' show Entry;
