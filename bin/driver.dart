@@ -23,9 +23,11 @@
 /// Exits 78 when it cannot start as configured, on a machine that can never
 /// confirm a runner (no pidfd of a peer, no `systemctl`), or when the
 /// logbook refuses its serving entry or its subscription: a restart would
-/// not change any of them. Exits 75 when the runner can't be reached,
-/// confirmed or asked for its programs within 30 seconds, as while the
-/// runner is still starting, or when the take loop stops on an error.
+/// not change any of them. Exits 75 when the runner can't be reached or
+/// confirmed, or doesn't say which programs it runs, as while it is still
+/// starting, or when the take loop stops on an error. It never retries: a
+/// refused connection ends it at once, and it waits 30 seconds only for a
+/// runner that doesn't answer.
 ///
 /// A SIGTERM or SIGINT during start-up ends it at once, since nothing is
 /// running yet. Once it is taking, it lets the starts already running
