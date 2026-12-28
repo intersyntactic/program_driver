@@ -29,3 +29,27 @@ jobs:
           for program in service driver stopped; do
             su tester -c "dart compile exe bin/$program.dart -o /tmp/$program"
           done
+
+  separate-users:
+    # The runner itself, not a container: the test starts systemd units.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+      - name: Get packages
+        run: dart pub get
+      - name: Compile
+        run: |
+          mkdir /tmp/executables
+          for program in service driver stopped; do
+            dart compile exe "bin/$program.dart" -o "/tmp/executables/$program"
+          done
+          dart compile exe test_on_systemd/write_entry.dart -o /tmp/executables/write_entry
+          dart compile exe $(dart run is_logbook:code_hash) test_on_systemd/logbook_service.dart -o /tmp/executables/logbook_service
+      - name: Test
+        run: >-
+          sudo env "PATH=$PATH" "HOME=$HOME" THROWAWAY_MACHINE=1
+          EXECUTABLES=/tmp/executables dart test -r expanded test_on_systemd
+      - name: Journals
+        if: failure()
+        run: sudo journalctl --no-pager -u 'is-hart-*' -u 'hart-*'
