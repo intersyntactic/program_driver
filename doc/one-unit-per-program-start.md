@@ -8,9 +8,11 @@ allowed starts from the logbook and writes their outcomes.
 Status: proposed, folded after two cross-family strikes (`TEMPER.md`,
 rounds 1 and 2: RECAST from all four families each time). A spike and six
 tests on a VM (Ubuntu 24.04, systemd 255, `ptrace_scope` 1) showed each
-claim marked **seen** below. Nothing else here has run yet. Brought up to
-r4's agency names and the driver's identity from its own user
-(is_program_driver 0.10.0) after round 2.
+claim marked **seen** below. Nothing else here has run yet. Brought up
+after round 2 to r4's agency names, the driver's identity from its own user
+(is_program_driver 0.10.0), runs routed through files (0.11.0) and the rule
+for a program the runner interrupted (0.12.0, on `build/r5`). Three choices
+that turned up are Nick's and are marked so under "Open".
 
 ## What's wrong with the runner
 
@@ -137,7 +139,9 @@ of 20, 1000 connections from 32 clients all ran.
 
 `program_start` is the runner's code cut down to one request. It reads the
 request, runs the program through the executor, writes `Starting`, then
-`Reported` lines, then `Finished`, and exits. It takes the suit's home from
+`Reported` lines, then `Finished`, and exits. A run whose stdout goes to a
+file or a text window gets no `Reported` lines and ends with
+`FinishedRouted`, as today (see "Files in and out"). It takes the suit's home from
 its own uid, so the suit is named once, in `User=`.
 
 **Seen** (the VM ran before r4, so its users are `suit-1` and
@@ -234,9 +238,87 @@ unit files, not a check:
   when the socket stops, in the same job. `After=` the socket orders that
   job so the socket is inactive only once its runs have stopped.
 
-`RuntimeMaxSec=` is not needed for any of these. Whether a run should have
-a time limit while its driver is still reading is a separate product
-question.
+`RuntimeMaxSec=` is not needed for any of these. A run's time limit is
+`program_start`'s, through the executor, as it is the runner's today: the
+allow's own limit when it has one, and never past the box's
+(`PROGRAM_DRIVER_TIMEOUT`, 600 s unless set). The box's limits on time and on
+output move into the run file as `program_start`'s settings.
+
+The second edge changes something. Today a stop reaches the driver first,
+and it waits for its running programs, up to its `TimeoutStopSec=60`,
+before the runner stops. Here a run is ordered after its driver, so the
+stop reaches the run first and a program that needed two more seconds is
+cut off. Open question 5.
+
+## What a stop or a kill records
+
+0.12.0's rule: a program killed because its runner stopped is
+`StoppedPartway` with what was done unknown, and one killed at a limit, or
+by any other signal, is `Ran(Killed)` and keeps what it printed. The runner
+needs care to tell these apart, because systemd signals the runner and the
+program together and the program can die first. The same race is here, with
+`program_start` in the runner's place.
+
+- **A stop of the assignment or the driver.** Stopping runs in the reverse
+  of starting, and a run is ordered `After=` both its driver and its socket.
+  So the driver is still up when the run stops. It sees the connection end
+  after `Starting` with no `Finished`, and records `StoppedPartway` itself.
+  `program_start` has nothing to say about a stop, as long as it never
+  reports the program's death by it. That depends on `KillMode=`:
+  - `control-group`, as written above, signals the program and
+    `program_start` together. The program can die first and be reported as
+    `Ran(Killed("ended by signal 15"))`. `program_start` would need the
+    runner's rule: once it is stopping, a program that died of SIGTERM was
+    interrupted. That still misses a program that dies before
+    `program_start` handles its own signal.
+  - `mixed` sends SIGTERM to `program_start` alone, which handles no signal
+    and dies. systemd then sends SIGKILL to what is left. The program can't
+    die of the stop while `program_start` is there to report it, so the race
+    is gone and a reported signal is always the program's own. The cost is
+    that the program never gets a SIGTERM to clean up on. Today it gets one,
+    but the runner kills it as soon as it handles its own.
+
+  Open question 4.
+- **The driver dies without a stop.** Nobody is left to record the end. If
+  the driver starts again on the same trajectory, it finds its take with no
+  outcome and records `StoppedPartway`, as today. Otherwise the take stays
+  without one, and once the trajectory has closed `outcomeOfTake`
+  (is_outcome_vocabulary 0.6.0) reads it as `StoppedPartway`.
+- **Out of memory.** Today the runner and its programs share one
+  `MemoryMax=1G`. A program that uses it up can take the runner with it, and
+  since nothing restarts the runner, every later program in that suit fails.
+  Here the limit is in the run file, so the kill ends one run and the next
+  connection starts a fresh unit. The outcome is less clear. If the kernel
+  kills only the program, `program_start` sees signal 9 and reports
+  `Ran(Killed)`, but systemd's default `OOMPolicy=stop` is stopping the unit
+  meanwhile, and if that wins the driver records `StoppedPartway`.
+  `OOMPolicy=continue` leaves `program_start` to report it. Open question 6.
+
+None of this section has been seen on a machine.
+
+## Files in and out
+
+Since 0.11.0 an allow can feed a program a fetched file and keep its stdout
+as a built file or a text window. The driver holds both folders,
+`/run/is-<agency>-fetched/<suit>` and `/run/is-<agency>-built/<suit>`, and
+that stays: the program and `program_start` never learn a path.
+
+- **In:** the driver reads the fetched file, checks its hash, and sends its
+  bytes with the request. So the request, one line, can be about 22 MiB: a
+  16 MiB file as base64, with 1 MiB for the rest. `program_start` refuses a
+  longer line.
+- **Out:** `program_start` answers with the raw ending, and the driver
+  alone turns it into a built file, a window or a refusal by the route.
+- **The run file** keeps today's `InaccessiblePaths=` on both folders.
+- **The folders' unit**, `<agency>-suit-files@N`, is today required by the
+  runner's units and stops with them (`PartOf=`). It moves to the sockets:
+  each socket has `Requires=` and `After=` it, and it stops with
+  `<agency>-program-contained-N.socket` and `<agency>-program-open-N.socket`.
+  A socket that fails doesn't pass a stop through `PartOf=` (seen on the VM
+  with the drivers), so the bond there has to be `BindsTo=` or the folders
+  outlive the assignment until the next start empties them. `BindsTo=` both
+  sockets can't hold, since only one runs, so the unit has to be written per
+  mode, or the leftover accepted.
 
 ## Why the files are written per suit
 
@@ -302,7 +384,7 @@ would make a wipe quietly unassign an assigned suit, which is the quiet stop
 today's unit comment rejects for the two modes. A wipe during an assignment is
 a caller's mistake, and a loud refusal says so.
 
-`trajectory_runner` starts and stops the sockets as it does today's units,
+The deck chief starts and stops the sockets as it does today's units,
 under the same polkit rule, moved to the socket names.
 
 The program driver's and the file driver's `PartOf=` on today's runner
@@ -310,10 +392,13 @@ units becomes `BindsTo=` and `After=` the two sockets; a unit bound to a
 socket that isn't running stays down. The driver unit keeps these
 lines, listed here so generating the files can't drop them:
 
-- `SupplementaryGroups=senders readers`: the driver leaves group
+- `SupplementaryGroups=is-<agency>-senders is-<agency>-readers`: the driver
+  leaves group
   `<agency>-suit-N`, and these two are how it reaches the logbook;
-- `ExecStopPost=` writing the `stopped` entry, with `TimeoutStopSec=60` for
-  its retries;
+- `ExecStopPost=` writing the `stopped` entry, with its `DRIVER_NAME`, and
+  `TimeoutStopSec=60` for its retries;
+- `Requires=` and `After=` `<agency>-suit-files@N`, with its
+  `ReadOnlyPaths=` and `ReadWritePaths=` on the two folders;
 - `StartLimitIntervalSec=` and `StartLimitBurst=` as today;
 - `UMask=0077` and `LimitCORE=0`.
 
@@ -333,8 +418,9 @@ to prevent.
 
 Since 0.10.0 the driver already takes its identity from its own user: it
 parses the user the kernel reports for it as a `ProgramDriverUser`, which
-gives its agency and its suit, and any other user exits 78. `DRIVER_NAME`
-is gone. This design keeps that and builds on it.
+gives its agency and its suit, and any other user exits 78. Only the stop
+hook, `bin/stopped`, still reads `DRIVER_NAME`. This design keeps that and
+builds on it.
 
 - **It builds the socket's path from its own user**:
   `/run/program-start/<agency>-suit-N.sock`, or
@@ -349,7 +435,8 @@ is gone. This design keeps that and builds on it.
   its suit all go. If a driver ever did connect to another suit's socket,
   the socket's group (that suit's driver user) refuses it.
 - It reads the installed programs itself, with `InstalledPrograms.read`,
-  which already checks each file is root's and writable by no one else.
+  which already checks that the driver's user owns none of them and that
+  only their owner may write them.
   It reads them from the release directory the run files name, so the
   programs it announces are the ones a run can start. That folder must be
   root's and readable by the driver (mode `0755`), since the driver leaves
@@ -441,7 +528,7 @@ This is for numbered suits; for `root`, see "A one-user box".
 - **Unchanged:** the connected fd is kept from the program by pipes and
   `close_range`, as today.
 
-The airlock's trust is unchanged: it never connects to this socket.
+The flight director's trust is unchanged: it never connects to this socket.
 
 ## A one-user box
 
@@ -479,15 +566,15 @@ suit, as this design does, removes that trap: the generator writes
   but it can't forge its outcome.
 - **A go is used only by the trajectory it was decided for.** An allow
   decided during a contained assignment could otherwise run under a later
-  open one, with more network than when it was decided. The flight
-  director's read refuses that: the driver reads an allow only by naming
-  the trajectory its suit is assigned to (from the deck chief's users-assigned
-  entry), and an allow decided for any other trajectory reads as not for
-  this assignment. A trajectory never changes its network mode (Nick, 17
+  open one, with more network than when it was decided. The logbook refuses
+  that: it accepts a suit driver's take only while the allow's trajectory is
+  open and its suit is that driver's, and no later trajectory has the suit.
+  The driver doesn't check it. A trajectory never changes its network mode (Nick, 17
   Dec), so one trajectory is one network mode. The cost is that a go left
   untaken when its trajectory ends never runs.
 - **The drivers don't restart themselves.** A driver crash ends the
-  assignment, and `trajectory_runner` starts the suit's socket again. Today's
+  assignment, and the deck chief has to start the suit's socket again, which
+  it doesn't do by itself today. Today's
   `Restart=on-failure` hid a crash from the assignment. Here the crash shows.
 
 ## Open
@@ -498,6 +585,21 @@ suit, as this design does, removes that trap: the generator writes
    trigger-limit defaults, before building.
 2. **Where `program_start` lives**, in this package or the executor's.
 3. **The cap's number** ("How many runs at once").
+
+Nick's to decide:
+
+4. **How a stop ends a program** ("What a stop or a kill records").
+   Recommended: `KillMode=mixed`, which removes the race instead of
+   narrowing it.
+5. **Whether a stop waits for running programs.** Today it waits up to 60 s.
+   As designed, it doesn't. Keeping the wait means the driver finishes its
+   runs before its unit counts as stopping, which the edges above don't
+   allow, so it would need another shape. Recommended: don't wait. The
+   assignment is over, and the logbook says the program was cut off.
+6. **Memory: per run or per suit.** 1 GiB in the run file lets each run use
+   that much, so a suit at its cap of N runs can use N GiB of the 10 GiB all
+   the suits share. A limit on `<agency>-program-runs-N.slice` as well keeps
+   a suit where it is today. Recommended: both, with `OOMPolicy=continue`.
 
 ## Who does what
 
@@ -511,14 +613,16 @@ suit, as this design does, removes that trap: the generator writes
   to the socket names; change the drivers' groups; deploy by
   stopping, rewriting, reloading and starting the socket; check at deploy
   that `programs` is root's and `0755` and that no suit is in `senders` or
-  `readers`.
+  `readers`; move `<agency>-suit-files@N` to the sockets; set the memory
+  limits.
 - **program_driver:** `bin/program_start.dart`, non-dumpable, with the
   connection on a private fd and `Starting` before the program; the driver's
   connect, its connection cap, its retry on a failed connect, its programs read, and the socket's path
   built from its `ProgramDriverUser`; the request as one line with the connection held open;
-  deleting the runner service, its check and its socket code. The planned
-  rename of the runner to `program_runner` is then unnecessary: there is
-  no runner to name.
+  the routed ending and the fetched bytes on the new connection; deleting
+  the runner service, its check and its socket code.
+- **deck_chief:** start and stop the sockets in place of the runner units,
+  and decide what to do when an assignment's socket stops by itself.
 - **One paired release**, with nothing kept for the old units.
 
 ## Tests on the VM
@@ -534,3 +638,12 @@ test 6. Each result is under **Seen** in its section.
 4. Two concurrent runs, one reaching into the other's `program_start`.
 5. A socket and a wipe started together, 100 times.
 6. A Dart `program_start` keeping the protocol off stdio.
+
+Not run yet, for the parts added after round 2:
+
+7. A socket stopped with a program running: the run stops before the driver,
+   the driver records `StoppedPartway`, and a program that dies fast on
+   SIGTERM is never recorded as `Ran(Killed)`. Under both `KillMode=`s.
+8. A program that runs out of memory: what is recorded, and that the next
+   run works. Under both `OOMPolicy=`s.
+9. A 16 MiB fetched file through the connection, and a built file back.

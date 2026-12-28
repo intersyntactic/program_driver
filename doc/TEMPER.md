@@ -402,3 +402,11 @@ All six tests ran on 17 Dec and passed after two corrections to the fold:
 The trigger limit's default on 255 is confirmed (200 in 2 s). The VM's
 systemd couldn't start units fast enough to reach it, so it was shown
 with a burst of 20.
+
+## Changed since round 2, for round 3 to strike
+
+The design was brought up to is_program_driver 0.11.0 and 0.12.0. New and
+never struck: "What a stop or a kill records", "Files in and out", open
+questions 4 to 6, and VM tests 7 to 9, which haven't run. Corrected: the
+logbook, not the driver, refuses an allow from another trajectory; the deck
+chief starts the sockets; the drivers' groups have their r4 names.
