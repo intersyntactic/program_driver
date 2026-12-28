@@ -16,12 +16,17 @@ import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart
 
 import 'runner_check.dart' show RunnerConfirmed;
 
-/// Runs the file an allow names, as the allow gives it, reporting each
-/// [Printed] to [report] as the program prints it.
+/// Runs the file an allow names, as the allow gives it, its stdout going
+/// where the allow's [StdoutRoute] says and stopped after its time limit.
+/// Each [Printed] goes to [report] as the program prints it only when the
+/// route is [StdoutToOutcome]; on any other route nothing is reported, and
+/// the result holds no output but the route's own answer.
 abstract interface class RunsAllowedFiles {
   Future<Outcome<RunResult>> runFile(
     AbsoluteProgramPath file,
     Args args, {
+    required StdoutRoute route,
+    required RunTimeLimit? timeLimit,
     required void Function(Printed printed) report,
   });
 }
@@ -156,6 +161,12 @@ DriverUnitTakeLoop<StartToTake, RunResult> takeLoopOfAllowedStarts({
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (start) => runner.runFile(start.file, start.args, report: (_) {}),
+  perform: (start) => runner.runFile(
+    start.file,
+    start.args,
+    route: start.allow.stdout,
+    timeLimit: start.allow.timeLimit,
+    report: (_) {},
+  ),
   onProblem: onProblem,
 );

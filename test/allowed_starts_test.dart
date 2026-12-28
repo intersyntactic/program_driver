@@ -217,7 +217,11 @@ void main() {
       ),
       subscribe: reader.subscribe,
       write: writer.write,
-      runner: ProgramRunnerSocket(runnerSocket, confirmRunner: confirmRunner),
+      runner: ProgramRunnerSocket(
+        runnerSocket,
+        confirmRunner: confirmRunner,
+        files: null,
+      ),
       onProblem: problems?.add ?? (p) => fail('$p'),
     );
     addTearDown(loop.close);
@@ -262,7 +266,7 @@ void main() {
     expect(read.proposed, proposed);
     final exited = (read.outcome as Ran<RunResult>).output as Exited;
     expect(exited.exitCode, 0);
-    expect(exited.stdout, 'hi\n');
+    expect(exited.output!.stdout, 'hi\n');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(File('${root.path}/ran').readAsStringSync(), 'x\n');
   });
@@ -275,7 +279,7 @@ void main() {
       final (:decision, proposed: _) = await propose(
         Args.parse(
           ['-c', 'cat > got; pwd'],
-          stdin: 'from the allow',
+          stdin: TextStdin.parse('from the allow')!,
           inFolder: RelativePath('sub'),
         )!,
       );
@@ -284,7 +288,7 @@ void main() {
           (outcomeOf(chain[1]).outcome as Ran<RunResult>).output as Exited;
       expect(exited.exitCode, 0);
       expect(
-        File(exited.stdout.trim()).resolveSymbolicLinksSync(),
+        File(exited.output!.stdout.trim()).resolveSymbolicLinksSync(),
         Directory('${root.path}/sub').resolveSymbolicLinksSync(),
       );
       expect(File('${root.path}/sub/got').readAsStringSync(), 'from the allow');

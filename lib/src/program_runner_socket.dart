@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_program_request_vocabulary/is_program_request_vocabulary.dart';
 
 import 'allowed_starts.dart' show RunsAllowedFiles;
+import 'routed_results.dart';
 import 'runner_wire.dart';
+import 'suit_files.dart';
 
 /// Looks at a connection to the runner's socket before anything is sent on
 /// it, and says why it is not the runner, or null when it is.
@@ -19,21 +22,64 @@ typedef ConfirmsRunner = Future<String?> Function(Socket connection);
 /// Every connection is put to [confirmRunner] before a request is sent, so
 /// a process that took the socket's path never sees one.
 final class ProgramRunnerSocket implements RunsAllowedFiles {
-  ProgramRunnerSocket(this.socket, {required this.confirmRunner});
+  ProgramRunnerSocket(
+    this.socket, {
+    required this.confirmRunner,
+    required this.files,
+    this.journal = writeToJournal,
+  });
 
   final File socket;
   final ConfirmsRunner confirmRunner;
 
-  /// [NothingRan] when the runner could not be reached or confirmed, since
-  /// then nothing was sent. Once the request is sent, a run that ends
-  /// without its [Finished] is [StoppedPartway] with what was done unknown:
-  /// the program may have started and may still be running.
+  /// The suit's fetched and built folders; null for root, which has none,
+  /// so no run there reads a fetched file or writes a built one.
+  final SuitFiles? files;
+
+  /// Where what a run's result withholds is written for a person.
+  final WritesJournal journal;
+
+  /// [NothingRan] when the runner could not be reached or confirmed, or a
+  /// fetched file could not be read, since then nothing was sent. Once the
+  /// request is sent, a run that ends without its last line is
+  /// [StoppedPartway] with what was done unknown: the program may have
+  /// started and may still be running. A built file that can't be saved
+  /// throws, so the take loop records the run as stopped partway.
   @override
   Future<Outcome<RunResult>> runFile(
     AbsoluteProgramPath file,
     Args args, {
+    required StdoutRoute route,
+    required RunTimeLimit? timeLimit,
     required void Function(Printed printed) report,
   }) async {
+    final fetch = switch ((args.stdin, files)) {
+      (FetchedFileStdin(file: final id), final files?) =>
+        await files.readFetched(id),
+      (FetchedFileStdin(), null) => const FetchedRefused(
+        'this suit has no fetched files',
+      ),
+      (NoStdin() || TextStdin(), _) => null,
+    };
+    final Uint8List? fetched = switch (fetch) {
+      FetchedBytes(:final bytes) => bytes,
+      FetchedRefused() || null => null,
+    };
+    if (fetch case FetchedRefused(:final why)) {
+      return NothingRan('program driver: $why');
+    }
+    if ((route, files) case (StdoutToBuiltFile(), null)) {
+      return const NothingRan('program driver: this suit has no built files');
+    }
+    final request =
+        RunFileRequest.of(
+          file,
+          args,
+          fetched: fetched,
+          route: route,
+          timeLimit: timeLimit,
+        ) ??
+        (throw StateError('fetched bytes were read for a fetched-file stdin'));
     final Socket s;
     switch (await _connect()) {
       case _Confirmed(:final socket):
@@ -42,15 +88,36 @@ final class ProgramRunnerSocket implements RunsAllowedFiles {
         return NothingRan('program runner: $why');
     }
     try {
-      s.add(utf8.encode(jsonEncode(RunFileRequest(file, args).toJson())));
+      s.add(utf8.encode(jsonEncode(request.toJson())));
       await s.close();
       await for (final line
           in utf8.decoder.bind(s).transform(const LineSplitter())) {
         switch (RunnerReply.fromJson(JsonValue.decode(line))) {
           case Reported(:final printed):
-            report(printed);
+            if (route is StdoutToOutcome) report(printed);
           case Finished(:final outcome):
-            return outcome;
+            return switch (route) {
+              StdoutToOutcome() => outcome,
+              // The runner refuses a request it can't read, or one too
+              // large, this way whatever its route; nothing was printed.
+              StdoutToBuiltFile() || StdoutToTextWindow()
+                  when outcome is NothingRan =>
+                NothingRan(outcome.why),
+              StdoutToBuiltFile() ||
+              StdoutToTextWindow() => const StoppedPartway(
+                why: 'program runner: answered a routed run as an outcome',
+                done: null,
+              ),
+            };
+          case FinishedRouted(:final outcome):
+            switch (outcome) {
+              case NothingRan(:final why):
+                return NothingRan(why);
+              case StoppedPartway(:final why):
+                return StoppedPartway(why: why, done: null);
+              case Ran(:final output):
+                return Ran(await _shape(output, route));
+            }
         }
       }
       return const StoppedPartway(
@@ -70,6 +137,29 @@ final class ProgramRunnerSocket implements RunsAllowedFiles {
       s.destroy();
     }
   }
+
+  /// [end] as the result its [route] allows. [runFile] refuses a built-file
+  /// run with no folders before sending it, and the runner answers an
+  /// outcome-route run with [Finished], so the last case never arises; a
+  /// runner that sent it anyway is answered as unreadable.
+  Future<RunResult> _shape(RoutedEnd end, StdoutRoute route) async => switch ((
+    route,
+    files,
+  )) {
+    (final StdoutToBuiltFile route, final files?) => await resultOfBuiltFileRun(
+      end,
+      route,
+      saveBuilt: files.saveBuilt,
+      journal: journal,
+    ),
+    (final StdoutToTextWindow route, _) => resultOfTextWindowRun(
+      end,
+      route,
+      journal: journal,
+    ),
+    (StdoutToBuiltFile(), null) || (StdoutToOutcome(), _) =>
+      throw const FormatException('a routed answer this run never asked'),
+  };
 
   /// The programs the runner loaded as it started, and the folder it read
   /// them from. Throws [InstalledProgramsUnknown] when it can't be reached

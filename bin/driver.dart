@@ -4,7 +4,7 @@
 /// runner carry each out, and records its outcome.
 ///
 ///     INVOCATION_ID=0123456789abcdef0123456789abcdef \
-///       PROGRAM_RUNNER_SOCKET=/run/program/hart-suit-3/driver.sock \
+///       PROGRAM_RUNNER_SOCKET=/run/is-hart-program/hart-suit-3/driver.sock \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
 ///       LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
 ///       dart run bin/driver.dart
@@ -44,6 +44,7 @@ import 'package:is_program_driver/src/allowed_starts.dart';
 import 'package:is_program_driver/src/program_runner_socket.dart';
 import 'package:is_program_driver/src/runner_wire.dart' show Installed;
 import 'package:is_program_driver/src/runner_check.dart';
+import 'package:is_program_driver/src/suit_files.dart' show SuitFiles;
 import 'package:is_program_driver/src/system_program.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
@@ -76,6 +77,7 @@ Future<void> main() async {
   final runnerSocketChecked = ProgramRunnerSocket(
     File(runnerSocket),
     confirmRunner: check.confirmsRunner,
+    files: SuitFiles.of(driverUser),
   );
   final Installed installed;
   try {
